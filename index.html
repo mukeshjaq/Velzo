@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>#0Mini • Velzo Instant QR Order & Live Queue</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+<script>
+// Velzo SaaS Multi-Shop Store & Real-Time Cross-Tab Sync (BroadcastChannel + localStorage)
+const VELZO_STORAGE_KEY = 'velzo_cb_saas_v2';
+const velzoChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('velzo_pos_bus') : null;
+
+const DEFAULT_SHOPS = {
+  '0mini-blr-01': {
+    id: '0mini-blr-01',
+    name: '#0Mini',
+    branch: 'Indiranagar 100ft Rd, Bengaluru',
+    ownerName: 'Mukesh',
+    pin: '1234',
+    razorpayKey: 'rzp_live_0MiniBLR9921',
+    plan: 'Velzo Pro (₹999/mo)',
+    status: 'ONLINE',
+    menu: [
+      { id: 'm1', name: 'Irani Dum Chai', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: 'Bestseller' },
+      { id: 'm2', name: 'Filter Kaapi', category: 'Beverages', price: 30, packFee: 5, veg: true, tag: 'Hot' },
+      { id: 'm3', name: 'Ginger Lemon Tea', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: '' },
+      { id: 'm4', name: 'Badam Milk (Hot)', category: 'Beverages', price: 45, packFee: 8, veg: true, tag: '' },
+      { id: 'm5', name: 'Osmania Biscuits (4 pcs)', category: 'Snacks', price: 30, packFee: 4, veg: true, tag: 'Crispy' },
+      { id: 'm6', name: 'Punjabi Samosa (2 pcs)', category: 'Snacks', price: 40, packFee: 6, veg: true, tag: 'Bestseller' },
+      { id: 'm7', name: 'Bun Maska', category: 'Snacks', price: 45, packFee: 6, veg: true, tag: '' },
+      { id: 'm8', name: 'Veg Puff', category: 'Snacks', price: 35, packFee: 5, veg: true, tag: '' },
+      { id: 'm9', name: 'Chai + Samosa Combo', category: 'Combos', price: 60, packFee: 8, veg: true, tag: 'Save ₹5' }
+    ],
+    inventory: [
+      { id: 'inv1', name: 'Assam Tea Powder', stock: 2.4, unit: 'kg', min: 3.0 },
+      { id: 'inv2', name: 'Full Cream Milk', stock: 18, unit: 'L', min: 10 },
+      { id: 'inv3', name: 'Organic Sugar', stock: 4.5, unit: 'kg', min: 5.0 },
+      { id: 'inv4', name: 'Ripple Paper Cups (150ml)', stock: 320, unit: 'pcs', min: 500 },
+      { id: 'inv5', name: 'Takeaway Kraft Carry Bags', stock: 85, unit: 'pcs', min: 100 }
+    ]
+  },
+  '0mini-chn-02': {
+    id: '0mini-chn-02',
+    name: '#0Mini Express - Adyar',
+    branch: 'Adyar Depot, Chennai',
+    ownerName: 'Karthik R.',
+    pin: '1234',
+    razorpayKey: 'rzp_live_0MiniCHN4410',
+    plan: 'Velzo Enterprise (₹1,499/mo)',
+    status: 'ONLINE',
+    menu: [
+      { id: 'c1', name: 'Madras Filter Coffee', category: 'Beverages', price: 30, packFee: 5, veg: true, tag: 'Bestseller' },
+      { id: 'c2', name: 'Masala Chai', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: '' },
+      { id: 'c3', name: 'Medhu Vada (2 pcs)', category: 'Snacks', price: 40, packFee: 6, veg: true, tag: 'Hot' },
+      { id: 'c4', name: 'Mini Tiffin Box', category: 'Combos', price: 85, packFee: 10, veg: true, tag: 'Value' }
+    ],
+    inventory: [
+      { id: 'inv1', name: 'Chicory Coffee Blend', stock: 4.2, unit: 'kg', min: 2.5 },
+      { id: 'inv2', name: 'Paper Cups', stock: 640, unit: 'pcs', min: 300 }
+    ]
+  }
+};
+
+function generateSeedOrders() {
+  const now = new Date();
+  const orders = [];
+  const sampleItems = [
+    [{ name: 'Irani Dum Chai', qty: 2, price: 25, packFee: 5 }, { name: 'Punjabi Samosa (2 pcs)', qty: 1, price: 40, packFee: 6 }],
+    [{ name: 'Filter Kaapi', qty: 3, price: 30, packFee: 5 }],
+    [{ name: 'Chai + Samosa Combo', qty: 2, price: 60, packFee: 8 }, { name: 'Bun Maska', qty: 1, price: 45, packFee: 6 }],
+    [{ name: 'Ginger Lemon Tea', qty: 2, price: 25, packFee: 5 }, { name: 'Osmania Biscuits (4 pcs)', qty: 1, price: 30, packFee: 4 }]
+  ];
+  for (let d = 0; d < 45; d++) {
+    const dt = new Date(now.getTime() - d * 86400000);
+    const count = d === 0 ? 4 : (2 + (d % 3));
+    for (let i = 0; i < count; i++) {
+      const hr = 9 + ((i * 2 + d) % 11);
+      const min = (12 + i * 13) % 60;
+      const ampm = hr < 12 ? 'AM' : 'PM';
+      const hh = String(hr % 12 === 0 ? 12 : hr % 12).padStart(2, '0');
+      const mm = String(min).padStart(2, '0');
+      const seq = String(i + 1).padStart(2, '0');
+      const isTakeaway = (i + d) % 3 === 0;
+      const items = sampleItems[(i + d) % sampleItems.length];
+      const subtotal = items.reduce((s, x) => s + x.price * x.qty, 0);
+      const packTotal = isTakeaway ? (items.reduce((s, x) => s + x.packFee * x.qty, 0) + 5) : 0;
+      const gst = Math.round((subtotal + packTotal) * 0.05);
+      const total = subtotal + packTotal + gst;
+      const status = (d === 0 && i === count - 1) ? 'NEW' : ((d === 0 && i === count - 2) ? 'PREPARING' : 'COMPLETED');
+      orders.push({
+        id: isTakeaway ? `TKW-${ampm} ${hh}${mm}#${seq}` : `${ampm} ${hh}${mm}#${seq}`,
+        seqNum: i + 1,
+        shopId: '0mini-blr-01',
+        type: isTakeaway ? 'TAKEAWAY' : 'DINE-IN',
+        items,
+        subtotal,
+        packTotal,
+        gst,
+        total,
+        status,
+        paymentMethod: ['UPI (GPay)', 'UPI (PhonePe)', 'Card', 'UPI (Paytm)'][i % 4],
+        razorpayPaymentId: 'pay_' + Math.random().toString(36).substring(2, 11).toUpperCase(),
+        note: i % 2 === 0 ? 'Less sugar in tea' : '',
+        dateISO: dt.toISOString().slice(0, 10),
+        timeStr: `${hh}:${mm} ${ampm}`,
+        createdAt: dt.getTime() - (10 - i) * 600000
+      });
+    }
+  }
+  return orders;
+}
+
+function getAppState() {
+  try {
+    const raw = localStorage.getItem(VELZO_STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  const initial = {
+    shops: DEFAULT_SHOPS,
+    orders: generateSeedOrders(),
+    seqCounter: { '0mini-blr-01': 5, '0mini-chn-02': 1 },
+    issues: [
+      { id: 'ISS-401', shopId: '0mini-blr-01', shopName: '#0Mini (Indiranagar)', severity: 'MEDIUM', title: 'Ripple Paper Cups below reorder threshold (320 left)', time: '6 mins ago', resolved: false },
+      { id: 'ISS-402', shopId: '0mini-chn-02', shopName: '#0Mini Express - Adyar', severity: 'HIGH', title: 'Razorpay webhook retry delay (1200ms)', time: '14 mins ago', resolved: false }
+    ]
+  };
+  saveAppState(initial, false);
+  return initial;
+}
+
+function saveAppState(state, broadcast = true) {
+  try {
+    localStorage.setItem(VELZO_STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {}
+  if (broadcast && velzoChannel) {
+    velzoChannel.postMessage({ type: 'STATE_UPDATED', ts: Date.now() });
+  }
+}
+
+function getQueryParam(key, fallback) {
+  const params = new URLSearchParams(window.location.search);
+  return params.get(key) || fallback;
+}
+
+function playBeep(type = 'ready') {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    if (type === 'ready') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.16);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.55);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    }
+  } catch (e) {}
+}
+</script>
+
+</head>
+<body class="bg-stone-50 text-stone-900 min-h-screen pb-28">
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-3">
+    <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-600 text-white font-black text-sm">VZ</span>
+          <h1 id="shopTitle" class="font-extrabold text-lg tracking-tight">#0Mini</h1>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Velzo Express</span>
+        </div>
+        <p id="shopBranch" class="text-xs text-stone-500 mt-0.5">Indiranagar 100ft Rd, Bengaluru</p>
+      </div>
+      <div class="text-right">
+        <div class="text-[10px] uppercase tracking-wider text-stone-400 font-bold">Now Preparing</div>
+        <div id="livePreparingBadge" class="text-xs font-mono font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg mt-0.5">
+          #01
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+    <section id="activeOrderCard" class="hidden bg-white rounded-2xl border-2 border-amber-500 shadow-lg p-4 space-y-3">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span id="orderTypePill" class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">DINE-IN</span>
+          <h2 id="activeOrderId" class="text-xl font-black font-mono tracking-tight mt-1 text-stone-900">AM 1130#01</h2>
+          <p class="text-xs text-stone-500">Paid via <span id="activePayMethod" class="font-semibold">UPI</span> • Receipt #<span id="activePayRef">PAY123</span></p>
+        </div>
+        <div id="statusBadge" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-100 text-amber-800">
+          ORDER RECEIVED
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 text-center text-[11px] font-bold pt-1">
+        <div id="step1" class="p-2 rounded-xl bg-emerald-600 text-white">1. Paid & Queued</div>
+        <div id="step2" class="p-2 rounded-xl bg-stone-100 text-stone-500">2. Preparing</div>
+        <div id="step3" class="p-2 rounded-xl bg-stone-100 text-stone-500">3. Ready Pickup</div>
+      </div>
+
+      <div id="activeOrderItems" class="text-xs text-stone-600 bg-stone-50 rounded-xl p-3 border border-stone-200 space-y-1"></div>
+
+      <div class="rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-white p-3 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded">Velzo Offer</span>
+          <p class="font-bold text-sm mt-1">Evening Chai + Osmania Combo @ ₹49!</p>
+          <p class="text-[11px] text-amber-100">Show this digital bill at the counter between 4 PM – 7 PM.</p>
+        </div>
+        <span class="text-2xl">⚡</span>
+      </div>
+
+      <div class="flex justify-between items-center pt-1">
+        <button onclick="playBeep('ready')" class="text-xs text-amber-700 font-semibold underline">Test Alert Sound</button>
+        <button onclick="dismissOrderCard()" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-stone-900 text-white">+ Place Another Order</button>
+      </div>
+    </section>
+
+    <div id="promoBanner" class="rounded-2xl bg-gradient-to-r from-stone-900 via-stone-800 to-amber-900 text-white p-4 shadow-sm flex items-center justify-between gap-3">
+      <div>
+        <span class="text-[10px] uppercase tracking-widest font-bold text-amber-300">Velzo Instant Menu • Zero App Download</span>
+        <h2 class="font-extrabold text-base sm:text-lg leading-snug mt-0.5">Order in Seconds & Track Your Token Live</h2>
+        <p class="text-xs text-stone-300 mt-1">Select Dine-In or Takeaway below & pay securely via UPI / Cards.</p>
+      </div>
+      <div class="shrink-0 w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-2xl">⚡</div>
+    </div>
+
+    <div class="bg-white p-3 rounded-2xl border border-stone-200 space-y-3">
+      <div class="grid grid-cols-2 gap-2 p-1 bg-stone-100 rounded-xl">
+        <button id="btnDineIn" onclick="setOrderMode('DINE-IN')" class="py-2 rounded-lg text-xs font-extrabold bg-white text-stone-900 shadow-sm transition">
+          🍽️ Dine-In (No Pack Fee)
+        </button>
+        <button id="btnTakeaway" onclick="setOrderMode('TAKEAWAY')" class="py-2 rounded-lg text-xs font-extrabold text-stone-600 transition">
+          🛍️ Takeaway (+Parcel Box)
+        </button>
+      </div>
+      <div class="flex gap-2">
+        <input id="searchInput" oninput="renderMenu()" type="text" placeholder="Search items, snacks, beverages..." class="w-full text-sm px-3.5 py-2 rounded-xl border border-stone-200 focus:outline-none focus:border-amber-500" />
+      </div>
+      <div id="categoryPills" class="flex gap-2 overflow-x-auto pb-1"></div>
+    </div>
+
+    <div id="menuContainer" class="space-y-2.5"></div>
+    <p class="text-center text-[11px] text-stone-400 pt-2">Instant QR Ordering powered by <strong class="text-stone-600">Velzo</strong> • CreativeBerg Tech</p>
+  </main>
+
+  <div id="cartBar" class="hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-stone-200 p-3 shadow-2xl">
+    <div class="max-w-2xl mx-auto flex items-center justify-between gap-3">
+      <div>
+        <div class="text-xs text-stone-500 font-semibold"><span id="cartCount">0</span> items • <span id="cartModeLabel" class="text-amber-700 font-bold">DINE-IN</span></div>
+        <div class="text-lg font-black text-stone-900">₹<span id="cartTotal">0</span> <span class="text-[11px] font-normal text-stone-400">(incl. GST & pack)</span></div>
+      </div>
+      <button onclick="openCheckoutModal()" class="px-5 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-sm shadow-md">
+        Review & Pay →
+      </button>
+    </div>
+  </div>
+
+  <div id="checkoutModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded">Velzo × Razorpay Checkout</span>
+          <h3 class="font-extrabold text-lg mt-1">Confirm & Pay Bill</h3>
+        </div>
+        <button onclick="closeCheckoutModal()" class="w-8 h-8 rounded-full bg-stone-100 text-stone-600 font-bold">✕</button>
+      </div>
+
+      <div id="billBreakdown" class="bg-stone-50 rounded-2xl p-3.5 border border-stone-200 text-xs space-y-2"></div>
+
+      <div>
+        <label class="block text-xs font-bold text-stone-700 mb-1">Kitchen Note (Optional)</label>
+        <input id="kitchenNote" type="text" placeholder="e.g., Less sugar, extra ginger..." class="w-full text-xs px-3 py-2 rounded-xl border border-stone-200" />
+      </div>
+
+      <div>
+        <label class="block text-xs font-bold text-stone-700 mb-2">Select Razorpay Payment Method</label>
+        <div class="grid grid-cols-2 gap-2 text-xs font-bold">
+          <button type="button" onclick="selectPayMethod(this, 'UPI (GPay / PhonePe)')" class="pay-opt p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-900 text-left">📱 UPI Instant</button>
+          <button type="button" onclick="selectPayMethod(this, 'Credit / Debit Card')" class="pay-opt p-2.5 rounded-xl border border-stone-200 text-stone-700 text-left">💳 Cards</button>
+          <button type="button" onclick="selectPayMethod(this, 'Netbanking')" class="pay-opt p-2.5 rounded-xl border border-stone-200 text-stone-700 text-left">🏦 Netbanking</button>
+          <button type="button" onclick="selectPayMethod(this, 'Paytm / Amazon Wallet')" class="pay-opt p-2.5 rounded-xl border border-stone-200 text-stone-700 text-left">👛 Wallets</button>
+        </div>
+      </div>
+
+      <button onclick="processRazorpayPayment()" class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-lg">
+        Pay ₹<span id="modalPayBtnAmt">0</span> Now via Razorpay
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const currentShopId = getQueryParam('shop', '0mini-blr-01');
+    let orderMode = 'DINE-IN';
+    let selectedCategory = 'All';
+    let selectedPayment = 'UPI (GPay / PhonePe)';
+    let cart = {};
+    let trackedOrderId = localStorage.getItem('velzo_last_customer_order_' + currentShopId) || null;
+    let lastKnownStatus = null;
+
+    function getShop() {
+      const state = getAppState();
+      return state.shops[currentShopId] || Object.values(state.shops)[0];
+    }
+
+    function setOrderMode(mode) {
+      orderMode = mode;
+      document.getElementById('btnDineIn').className = mode === 'DINE-IN'
+        ? 'py-2 rounded-lg text-xs font-extrabold bg-white text-stone-900 shadow-sm transition'
+        : 'py-2 rounded-lg text-xs font-extrabold text-stone-600 transition';
+      document.getElementById('btnTakeaway').className = mode === 'TAKEAWAY'
+        ? 'py-2 rounded-lg text-xs font-extrabold bg-indigo-600 text-white shadow-sm transition'
+        : 'py-2 rounded-lg text-xs font-extrabold text-stone-600 transition';
+      updateCartBar();
+      renderMenu();
+    }
+
+    function renderCategories() {
+      const shop = getShop();
+      const cats = ['All', ...new Set(shop.menu.map(i => i.category))];
+      document.getElementById('categoryPills').innerHTML = cats.map(c => `
+        <button onclick="selectedCategory='${c}'; renderCategories(); renderMenu();"
+          class="px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap ${selectedCategory === c ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-600'}">
+          ${c}
+        </button>
+      `).join('');
+    }
+
+    function renderMenu() {
+      const shop = getShop();
+      document.getElementById('shopTitle').textContent = shop.name;
+      document.getElementById('shopBranch').textContent = shop.branch;
+      const q = document.getElementById('searchInput').value.toLowerCase();
+      const items = shop.menu.filter(m =>
+        (selectedCategory === 'All' || m.category === selectedCategory) &&
+        m.name.toLowerCase().includes(q)
+      );
+
+      document.getElementById('menuContainer').innerHTML = items.map(item => {
+        const qty = cart[item.id] || 0;
+        return `
+          <div class="bg-white p-3.5 rounded-2xl border border-stone-200 flex items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-xs border border-emerald-600 flex items-center justify-center"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span></span>
+                <h3 class="font-bold text-sm text-stone-900">${item.name}</h3>
+                ${item.tag ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">${item.tag}</span>` : ''}
+              </div>
+              <div class="text-xs text-stone-500 mt-1">
+                <span class="font-extrabold text-stone-900 text-sm">₹${item.price}</span>
+                ${orderMode === 'TAKEAWAY' ? `<span class="ml-2 text-indigo-700 font-semibold">+₹${item.packFee} parcel container</span>` : ''}
+              </div>
+            </div>
+            <div>
+              ${qty === 0 ? `
+                <button onclick="changeQty('${item.id}', 1)" class="px-4 py-1.5 rounded-xl border-2 border-amber-600 text-amber-700 font-extrabold text-xs hover:bg-amber-50">
+                  + ADD
+                </button>
+              ` : `
+                <div class="flex items-center gap-2 bg-amber-600 text-white rounded-xl px-2.5 py-1 font-extrabold text-xs">
+                  <button onclick="changeQty('${item.id}', -1)" class="px-1">−</button>
+                  <span>${qty}</span>
+                  <button onclick="changeQty('${item.id}', 1)" class="px-1">+</button>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function changeQty(id, delta) {
+      cart[id] = (cart[id] || 0) + delta;
+      if (cart[id] <= 0) delete cart[id];
+      renderMenu();
+      updateCartBar();
+    }
+
+    function computeTotals() {
+      const shop = getShop();
+      let subtotal = 0, packTotal = 0, count = 0;
+      const lines = [];
+      for (const [id, qty] of Object.entries(cart)) {
+        const item = shop.menu.find(m => m.id === id);
+        if (!item) continue;
+        count += qty;
+        subtotal += item.price * qty;
+        const itemPack = orderMode === 'TAKEAWAY' ? item.packFee * qty : 0;
+        packTotal += itemPack;
+        lines.push({ name: item.name, qty, price: item.price, packFee: item.packFee });
+      }
+      const carryBagFee = (orderMode === 'TAKEAWAY' && count > 0) ? 5 : 0;
+      packTotal += carryBagFee;
+      const gst = Math.round((subtotal + packTotal) * 0.05);
+      const total = subtotal + packTotal + gst;
+      return { lines, count, subtotal, packTotal, carryBagFee, gst, total };
+    }
+
+    function updateCartBar() {
+      const { count, total } = computeTotals();
+      const bar = document.getElementById('cartBar');
+      if (count === 0) {
+        bar.classList.add('hidden');
+      } else {
+        bar.classList.remove('hidden');
+        document.getElementById('cartCount').textContent = count;
+        document.getElementById('cartModeLabel').textContent = orderMode;
+        document.getElementById('cartTotal').textContent = total;
+      }
+    }
+
+    function openCheckoutModal() {
+      const t = computeTotals();
+      let html = t.lines.map(l => `
+        <div class="flex justify-between">
+          <span>${l.name} × ${l.qty}</span>
+          <span class="font-bold">₹${l.price * l.qty}</span>
+        </div>
+      `).join('');
+      if (orderMode === 'TAKEAWAY') {
+        html += `<div class="flex justify-between text-indigo-700 pt-1 border-t border-stone-200">
+          <span>Takeaway Containers + Carry Bag</span>
+          <span class="font-bold">₹${t.packTotal}</span>
+        </div>`;
+      }
+      html += `
+        <div class="flex justify-between text-stone-500">
+          <span>GST (5%)</span>
+          <span>₹${t.gst}</span>
+        </div>
+        <div class="flex justify-between text-sm font-black text-stone-900 pt-2 border-t border-stone-200">
+          <span>Grand Total (${orderMode})</span>
+          <span>₹${t.total}</span>
+        </div>
+      `;
+      document.getElementById('billBreakdown').innerHTML = html;
+      document.getElementById('modalPayBtnAmt').textContent = t.total;
+      document.getElementById('checkoutModal').classList.remove('hidden');
+    }
+
+    function closeCheckoutModal() {
+      document.getElementById('checkoutModal').classList.add('hidden');
+    }
+
+    function selectPayMethod(btn, label) {
+      selectedPayment = label;
+      document.querySelectorAll('.pay-opt').forEach(el => {
+        el.className = 'pay-opt p-2.5 rounded-xl border border-stone-200 text-stone-700 text-left';
+      });
+      btn.className = 'pay-opt p-2.5 rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-900 text-left';
+    }
+
+    function processRazorpayPayment() {
+      const state = getAppState();
+      const t = computeTotals();
+      const now = new Date();
+      const hr24 = now.getHours();
+      const ampm = hr24 < 12 ? 'AM' : 'PM';
+      const hh = String(hr24 % 12 === 0 ? 12 : hr24 % 12).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+
+      const nextSeq = (state.seqCounter[currentShopId] || 1);
+      state.seqCounter[currentShopId] = nextSeq + 1;
+      const seqStr = String(nextSeq).padStart(2, '0');
+      const orderId = orderMode === 'TAKEAWAY'
+        ? `TKW-${ampm} ${hh}${mm}#${seqStr}`
+        : `${ampm} ${hh}${mm}#${seqStr}`;
+
+      const newOrder = {
+        id: orderId,
+        seqNum: nextSeq,
+        shopId: currentShopId,
+        type: orderMode,
+        items: t.lines,
+        subtotal: t.subtotal,
+        packTotal: t.packTotal,
+        gst: t.gst,
+        total: t.total,
+        status: 'NEW',
+        paymentMethod: selectedPayment,
+        razorpayPaymentId: 'pay_' + Math.random().toString(36).substring(2, 11).toUpperCase(),
+        note: document.getElementById('kitchenNote').value.trim(),
+        dateISO: now.toISOString().slice(0, 10),
+        timeStr: `${hh}:${mm} ${ampm}`,
+        createdAt: Date.now()
+      };
+
+      state.orders.unshift(newOrder);
+      saveAppState(state, true);
+
+      trackedOrderId = orderId;
+      lastKnownStatus = 'NEW';
+      localStorage.setItem('velzo_last_customer_order_' + currentShopId, orderId);
+
+      cart = {};
+      document.getElementById('kitchenNote').value = '';
+      closeCheckoutModal();
+      renderMenu();
+      updateCartBar();
+      syncLiveQueue();
+      playBeep('new');
+    }
+
+    function dismissOrderCard() {
+      trackedOrderId = null;
+      lastKnownStatus = null;
+      localStorage.removeItem('velzo_last_customer_order_' + currentShopId);
+      document.getElementById('activeOrderCard').classList.add('hidden');
+    }
+
+    function syncLiveQueue() {
+      const state = getAppState();
+      const shopOrders = state.orders.filter(o => o.shopId === currentShopId);
+      const preparing = shopOrders.find(o => o.status === 'PREPARING') || shopOrders.find(o => o.status === 'NEW');
+      document.getElementById('livePreparingBadge').textContent = preparing ? preparing.id : 'Queue Clear';
+
+      if (!trackedOrderId) return;
+      const myOrder = shopOrders.find(o => o.id === trackedOrderId);
+      if (!myOrder) return;
+
+      const card = document.getElementById('activeOrderCard');
+      card.classList.remove('hidden');
+      document.getElementById('activeOrderId').textContent = myOrder.id;
+      document.getElementById('activePayMethod').textContent = myOrder.paymentMethod;
+      document.getElementById('activePayRef').textContent = myOrder.razorpayPaymentId;
+      document.getElementById('orderTypePill').textContent = myOrder.type;
+      document.getElementById('orderTypePill').className = myOrder.type === 'TAKEAWAY'
+        ? 'text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800'
+        : 'text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+
+      document.getElementById('activeOrderItems').innerHTML = myOrder.items.map(i =>
+        `<div class="flex justify-between"><span>${i.name} × ${i.qty}</span><span class="font-bold">₹${i.price * i.qty}</span></div>`
+      ).join('') + `<div class="flex justify-between font-black text-stone-900 pt-1 border-t border-stone-200"><span>Total Paid</span><span>₹${myOrder.total}</span></div>`;
+
+      const badge = document.getElementById('statusBadge');
+      const s2 = document.getElementById('step2');
+      const s3 = document.getElementById('step3');
+
+      if (myOrder.status === 'NEW') {
+        badge.textContent = 'QUEUED FOR KITCHEN';
+        badge.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-amber-100 text-amber-800';
+        s2.className = 'p-2 rounded-xl bg-stone-100 text-stone-500';
+        s3.className = 'p-2 rounded-xl bg-stone-100 text-stone-500';
+      } else if (myOrder.status === 'PREPARING') {
+        badge.textContent = '🔥 PREPARING NOW';
+        badge.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-orange-100 text-orange-800 animate-pulse';
+        s2.className = 'p-2 rounded-xl bg-amber-500 text-white';
+        s3.className = 'p-2 rounded-xl bg-stone-100 text-stone-500';
+      } else if (myOrder.status === 'READY' || myOrder.status === 'COMPLETED') {
+        badge.textContent = myOrder.type === 'TAKEAWAY' ? '✅ READY FOR PICKUP!' : '✅ READY TO SERVE!';
+        badge.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white';
+        s2.className = 'p-2 rounded-xl bg-emerald-600 text-white';
+        s3.className = 'p-2 rounded-xl bg-emerald-600 text-white';
+      }
+
+      if (lastKnownStatus && lastKnownStatus !== myOrder.status) {
+        if (myOrder.status === 'PREPARING' || myOrder.status === 'READY') {
+          playBeep('ready');
+        }
+      }
+      lastKnownStatus = myOrder.status;
+    }
+
+    if (velzoChannel) {
+      velzoChannel.onmessage = () => syncLiveQueue();
+    }
+    window.addEventListener('storage', () => syncLiveQueue());
+    setInterval(syncLiveQueue, 2000);
+
+    renderCategories();
+    renderMenu();
+    syncLiveQueue();
+  </script>
+</body>
+</html>

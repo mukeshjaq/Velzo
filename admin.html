@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Velzo HQ • Super-Admin SaaS Fleet (CreativeBerg Tech)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+<script>
+// Velzo SaaS Multi-Shop Store & Real-Time Cross-Tab Sync (BroadcastChannel + localStorage)
+const VELZO_STORAGE_KEY = 'velzo_cb_saas_v2';
+const velzoChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('velzo_pos_bus') : null;
+
+const DEFAULT_SHOPS = {
+  '0mini-blr-01': {
+    id: '0mini-blr-01',
+    name: '#0Mini',
+    branch: 'Indiranagar 100ft Rd, Bengaluru',
+    ownerName: 'Mukesh',
+    pin: '1234',
+    razorpayKey: 'rzp_live_0MiniBLR9921',
+    plan: 'Velzo Pro (₹999/mo)',
+    status: 'ONLINE',
+    menu: [
+      { id: 'm1', name: 'Irani Dum Chai', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: 'Bestseller' },
+      { id: 'm2', name: 'Filter Kaapi', category: 'Beverages', price: 30, packFee: 5, veg: true, tag: 'Hot' },
+      { id: 'm3', name: 'Ginger Lemon Tea', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: '' },
+      { id: 'm4', name: 'Badam Milk (Hot)', category: 'Beverages', price: 45, packFee: 8, veg: true, tag: '' },
+      { id: 'm5', name: 'Osmania Biscuits (4 pcs)', category: 'Snacks', price: 30, packFee: 4, veg: true, tag: 'Crispy' },
+      { id: 'm6', name: 'Punjabi Samosa (2 pcs)', category: 'Snacks', price: 40, packFee: 6, veg: true, tag: 'Bestseller' },
+      { id: 'm7', name: 'Bun Maska', category: 'Snacks', price: 45, packFee: 6, veg: true, tag: '' },
+      { id: 'm8', name: 'Veg Puff', category: 'Snacks', price: 35, packFee: 5, veg: true, tag: '' },
+      { id: 'm9', name: 'Chai + Samosa Combo', category: 'Combos', price: 60, packFee: 8, veg: true, tag: 'Save ₹5' }
+    ],
+    inventory: [
+      { id: 'inv1', name: 'Assam Tea Powder', stock: 2.4, unit: 'kg', min: 3.0 },
+      { id: 'inv2', name: 'Full Cream Milk', stock: 18, unit: 'L', min: 10 },
+      { id: 'inv3', name: 'Organic Sugar', stock: 4.5, unit: 'kg', min: 5.0 },
+      { id: 'inv4', name: 'Ripple Paper Cups (150ml)', stock: 320, unit: 'pcs', min: 500 },
+      { id: 'inv5', name: 'Takeaway Kraft Carry Bags', stock: 85, unit: 'pcs', min: 100 }
+    ]
+  },
+  '0mini-chn-02': {
+    id: '0mini-chn-02',
+    name: '#0Mini Express - Adyar',
+    branch: 'Adyar Depot, Chennai',
+    ownerName: 'Karthik R.',
+    pin: '1234',
+    razorpayKey: 'rzp_live_0MiniCHN4410',
+    plan: 'Velzo Enterprise (₹1,499/mo)',
+    status: 'ONLINE',
+    menu: [
+      { id: 'c1', name: 'Madras Filter Coffee', category: 'Beverages', price: 30, packFee: 5, veg: true, tag: 'Bestseller' },
+      { id: 'c2', name: 'Masala Chai', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: '' },
+      { id: 'c3', name: 'Medhu Vada (2 pcs)', category: 'Snacks', price: 40, packFee: 6, veg: true, tag: 'Hot' },
+      { id: 'c4', name: 'Mini Tiffin Box', category: 'Combos', price: 85, packFee: 10, veg: true, tag: 'Value' }
+    ],
+    inventory: [
+      { id: 'inv1', name: 'Chicory Coffee Blend', stock: 4.2, unit: 'kg', min: 2.5 },
+      { id: 'inv2', name: 'Paper Cups', stock: 640, unit: 'pcs', min: 300 }
+    ]
+  }
+};
+
+function generateSeedOrders() {
+  const now = new Date();
+  const orders = [];
+  const sampleItems = [
+    [{ name: 'Irani Dum Chai', qty: 2, price: 25, packFee: 5 }, { name: 'Punjabi Samosa (2 pcs)', qty: 1, price: 40, packFee: 6 }],
+    [{ name: 'Filter Kaapi', qty: 3, price: 30, packFee: 5 }],
+    [{ name: 'Chai + Samosa Combo', qty: 2, price: 60, packFee: 8 }, { name: 'Bun Maska', qty: 1, price: 45, packFee: 6 }],
+    [{ name: 'Ginger Lemon Tea', qty: 2, price: 25, packFee: 5 }, { name: 'Osmania Biscuits (4 pcs)', qty: 1, price: 30, packFee: 4 }]
+  ];
+  for (let d = 0; d < 45; d++) {
+    const dt = new Date(now.getTime() - d * 86400000);
+    const count = d === 0 ? 4 : (2 + (d % 3));
+    for (let i = 0; i < count; i++) {
+      const hr = 9 + ((i * 2 + d) % 11);
+      const min = (12 + i * 13) % 60;
+      const ampm = hr < 12 ? 'AM' : 'PM';
+      const hh = String(hr % 12 === 0 ? 12 : hr % 12).padStart(2, '0');
+      const mm = String(min).padStart(2, '0');
+      const seq = String(i + 1).padStart(2, '0');
+      const isTakeaway = (i + d) % 3 === 0;
+      const items = sampleItems[(i + d) % sampleItems.length];
+      const subtotal = items.reduce((s, x) => s + x.price * x.qty, 0);
+      const packTotal = isTakeaway ? (items.reduce((s, x) => s + x.packFee * x.qty, 0) + 5) : 0;
+      const gst = Math.round((subtotal + packTotal) * 0.05);
+      const total = subtotal + packTotal + gst;
+      const status = (d === 0 && i === count - 1) ? 'NEW' : ((d === 0 && i === count - 2) ? 'PREPARING' : 'COMPLETED');
+      orders.push({
+        id: isTakeaway ? `TKW-${ampm} ${hh}${mm}#${seq}` : `${ampm} ${hh}${mm}#${seq}`,
+        seqNum: i + 1,
+        shopId: '0mini-blr-01',
+        type: isTakeaway ? 'TAKEAWAY' : 'DINE-IN',
+        items,
+        subtotal,
+        packTotal,
+        gst,
+        total,
+        status,
+        paymentMethod: ['UPI (GPay)', 'UPI (PhonePe)', 'Card', 'UPI (Paytm)'][i % 4],
+        razorpayPaymentId: 'pay_' + Math.random().toString(36).substring(2, 11).toUpperCase(),
+        note: i % 2 === 0 ? 'Less sugar in tea' : '',
+        dateISO: dt.toISOString().slice(0, 10),
+        timeStr: `${hh}:${mm} ${ampm}`,
+        createdAt: dt.getTime() - (10 - i) * 600000
+      });
+    }
+  }
+  return orders;
+}
+
+function getAppState() {
+  try {
+    const raw = localStorage.getItem(VELZO_STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  const initial = {
+    shops: DEFAULT_SHOPS,
+    orders: generateSeedOrders(),
+    seqCounter: { '0mini-blr-01': 5, '0mini-chn-02': 1 },
+    issues: [
+      { id: 'ISS-401', shopId: '0mini-blr-01', shopName: '#0Mini (Indiranagar)', severity: 'MEDIUM', title: 'Ripple Paper Cups below reorder threshold (320 left)', time: '6 mins ago', resolved: false },
+      { id: 'ISS-402', shopId: '0mini-chn-02', shopName: '#0Mini Express - Adyar', severity: 'HIGH', title: 'Razorpay webhook retry delay (1200ms)', time: '14 mins ago', resolved: false }
+    ]
+  };
+  saveAppState(initial, false);
+  return initial;
+}
+
+function saveAppState(state, broadcast = true) {
+  try {
+    localStorage.setItem(VELZO_STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {}
+  if (broadcast && velzoChannel) {
+    velzoChannel.postMessage({ type: 'STATE_UPDATED', ts: Date.now() });
+  }
+}
+
+function getQueryParam(key, fallback) {
+  const params = new URLSearchParams(window.location.search);
+  return params.get(key) || fallback;
+}
+
+function playBeep(type = 'ready') {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    if (type === 'ready') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.16);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.55);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    }
+  } catch (e) {}
+}
+</script>
+
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen">
+  <div id="apiGate" class="fixed inset-0 z-50 bg-zinc-950/95 backdrop-blur flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-amber-500 text-zinc-950 font-black flex items-center justify-center">VZ</div>
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-widest text-amber-400">Velzo • CreativeBerg Tech</span>
+          <h2 class="text-lg font-extrabold">Velzo Super-Admin Master HQ</h2>
+        </div>
+      </div>
+      <p class="text-xs text-zinc-400">Enter your Root Master API Key to manage 100+ Velzo outlets, remote issues, Razorpay routing, and SaaS billing.</p>
+      <input id="apiKeyInput" type="password" placeholder="velzo_live_master_..." class="w-full font-mono text-xs bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-3 focus:outline-none focus:border-amber-500" />
+      <p id="apiErr" class="hidden text-xs text-rose-400 font-semibold">Invalid API Key. Use velzo_live_master_99x7</p>
+      <button onclick="verifyMasterKey()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-sm">
+        Authenticate Velzo HQ
+      </button>
+      <button onclick="document.getElementById('apiKeyInput').value='velzo_live_master_99x7'; verifyMasterKey();" class="w-full text-center text-xs text-zinc-400 hover:text-amber-300 underline">
+        Use Demo Key: velzo_live_master_99x7
+      </button>
+    </div>
+  </div>
+
+  <header class="bg-zinc-900 border-b border-zinc-800 px-4 py-3 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-amber-500 text-zinc-950 font-black flex items-center justify-center">VZ</div>
+        <div>
+          <h1 class="font-extrabold text-base sm:text-lg">Velzo HQ • SaaS Fleet Command</h1>
+          <p class="text-xs text-zinc-400">124 Active Outlets • Built by CreativeBerg Tech</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openOnboardModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
+          + Create New Shop & Customer Portal
+        </button>
+        <a href="owner.html" target="_blank" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-300 text-xs font-bold">
+          🖥️ Open #0Mini Owner POS ↗
+        </a>
+        <a href="index.html" target="_blank" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold">
+          📱 Open #0Mini Customer QR ↗
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+        <div class="text-xs text-zinc-400">Active Velzo Outlets</div>
+        <div id="hqOutletCount" class="text-2xl font-black text-white mt-1">124</div>
+        <div class="text-[11px] text-emerald-400 mt-0.5">+14 onboarded this month</div>
+      </div>
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+        <div class="text-xs text-zinc-400">Monthly Recurring Revenue (MRR)</div>
+        <div class="text-2xl font-black text-emerald-400 mt-1">₹1,38,400</div>
+        <div class="text-[11px] text-zinc-400 mt-0.5">Avg ₹1,116 / outlet</div>
+      </div>
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+        <div class="text-xs text-zinc-400">Daily Platform GMV</div>
+        <div class="text-2xl font-black text-amber-400 mt-1">₹4,82,950</div>
+        <div class="text-[11px] text-zinc-400 mt-0.5">99.98% Razorpay webhook uptime</div>
+      </div>
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
+        <div class="text-xs text-zinc-400">Open Remote Tickets</div>
+        <div id="hqIssueCount" class="text-2xl font-black text-rose-400 mt-1">2</div>
+        <div class="text-[11px] text-zinc-400 mt-0.5">1-Click Remote Heal Ready</div>
+      </div>
+    </div>
+
+    <section class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-extrabold text-base">Live Velzo Tenant Portals & Direct Access Links</h2>
+          <p class="text-xs text-zinc-400">Click any shop's Owner POS or Customer QR Portal to inspect, test, or resolve issues remotely</p>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-zinc-950 text-zinc-400 uppercase">
+            <tr>
+              <th class="p-3">Shop Name & Branch</th>
+              <th class="p-3">Owner & PIN</th>
+              <th class="p-3">Razorpay Gateway</th>
+              <th class="p-3">Velzo Plan</th>
+              <th class="p-3">Direct Portal Links</th>
+            </tr>
+          </thead>
+          <tbody id="shopsTableBody" class="divide-y divide-zinc-800"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <section class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+        <h2 class="font-extrabold text-base text-rose-400">🛠️ Remote Issue Monitor & 1-Click Fix</h2>
+        <div id="issuesContainer" class="space-y-2.5"></div>
+      </section>
+
+      <section class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
+        <h2 class="font-extrabold text-base text-amber-400">🏆 Competitor Benchmark (Petpooja vs Velzo)</h2>
+        <div class="space-y-2 text-xs">
+          <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+            <div class="font-bold text-emerald-400">✓ Zero Hardware & Zero App Install Advantage</div>
+            <p class="text-zinc-400 mt-0.5">Unlike legacy Windows POS setups (Petpooja desktop terminals), Velzo runs instantly in any mobile/tablet browser via QR scan.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+            <div class="font-bold text-amber-300">✓ Built-In FIFO Audio Queue + Parcel Box Calculator</div>
+            <p class="text-zinc-400 mt-0.5">AM/PM HHMM#SEQ numbering with automatic per-item takeaway container fees prevents peak-hour counter chaos.</p>
+          </div>
+          <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+            <div class="font-bold text-sky-300">Next Roadmap Modules for 100+ Scale</div>
+            <p class="text-zinc-400 mt-0.5">Offline PWA Queue Sync • 58mm Bluetooth Thermal KOT Bridge • Razorpay Route Split Settlements • WhatsApp Digital Bills.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="onboardModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <h3 class="font-extrabold text-lg">Provision New Velzo Shop & Customer Portal</h3>
+        <button onclick="closeOnboardModal()" class="w-8 h-8 rounded-full bg-zinc-800 text-zinc-300 font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block font-bold text-zinc-400 mb-1">Shop Brand Name</label>
+          <input id="newShopName" type="text" placeholder="e.g., #0Mini Koramangala" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-zinc-400 mb-1">Branch Location</label>
+          <input id="newShopBranch" type="text" placeholder="e.g., 5th Block, Bengaluru" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-zinc-400 mb-1">Owner Name</label>
+          <input id="newOwnerName" type="text" placeholder="e.g., Arun Kumar" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-zinc-400 mb-1">Owner Portal PIN</label>
+          <input id="newShopPin" type="text" value="1234" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-zinc-400 mb-1">Razorpay Live Key ID</label>
+          <input id="newRzpKey" type="text" value="rzp_live_VelzoOutlet2026" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 font-mono" />
+        </div>
+        <div>
+          <label class="block font-bold text-zinc-400 mb-1">Velzo Plan</label>
+          <select id="newShopPlan" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2">
+            <option>Velzo Starter (₹499/mo)</option>
+            <option selected>Velzo Pro (₹999/mo)</option>
+            <option>Velzo Enterprise (₹1,499/mo)</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-zinc-400 mb-1">Custom Menu Items (Format: Item Name - Price - ParcelFee, comma separated)</label>
+        <textarea id="newMenuText" rows="3" class="w-full text-xs bg-zinc-950 border border-zinc-700 rounded-xl p-3">Special Masala Chai - 25 - 5, Filter Coffee - 30 - 5, Onion Samosa - 35 - 6, Bun Butter Jam - 40 - 6</textarea>
+      </div>
+      <button onclick="createNewShop()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm">
+        ⚡ Generate Live Customer QR & Velzo POS Links
+      </button>
+    </div>
+  </div>
+
+  <script>
+    function verifyMasterKey() {
+      const k = document.getElementById('apiKeyInput').value.trim();
+      if (k.startsWith('velzo_live_master_') || k.startsWith('cb_live_master_')) {
+        document.getElementById('apiGate').classList.add('hidden');
+        sessionStorage.setItem('velzo_hq_unlocked', '1');
+      } else {
+        document.getElementById('apiErr').classList.remove('hidden');
+      }
+    }
+
+    function openOnboardModal() { document.getElementById('onboardModal').classList.remove('hidden'); }
+    function closeOnboardModal() { document.getElementById('onboardModal').classList.add('hidden'); }
+
+    function createNewShop() {
+      const name = document.getElementById('newShopName').value.trim() || '#0Mini New Outlet';
+      const branch = document.getElementById('newShopBranch').value.trim() || 'Bengaluru';
+      const ownerName = document.getElementById('newOwnerName').value.trim() || 'Partner';
+      const pin = document.getElementById('newShopPin').value.trim() || '1234';
+      const razorpayKey = document.getElementById('newRzpKey').value.trim() || 'rzp_live_demo';
+      const plan = document.getElementById('newShopPlan').value;
+      const rawMenu = document.getElementById('newMenuText').value.split(',');
+
+      const menu = rawMenu.map((entry, idx) => {
+        const parts = entry.split('-').map(s => s.trim());
+        const itemName = parts[0] || `Item ${idx + 1}`;
+        const price = parseInt(parts[1], 10) || 25;
+        const packFee = parseInt(parts[2], 10) || 5;
+        const isBev = /chai|tea|coffee|kaapi|milk|juice/i.test(itemName);
+        return {
+          id: 'custom_' + idx + '_' + Date.now(),
+          name: itemName,
+          category: isBev ? 'Beverages' : 'Snacks',
+          price,
+          packFee,
+          veg: true,
+          tag: idx === 0 ? 'Popular' : ''
+        };
+      });
+
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.floor(10 + Math.random() * 89);
+      const state = getAppState();
+      state.shops[slug] = {
+        id: slug,
+        name,
+        branch,
+        ownerName,
+        pin,
+        razorpayKey,
+        plan,
+        status: 'ONLINE',
+        menu,
+        inventory: [
+          { id: 'inv1', name: 'Tea Powder / Coffee Blend', stock: 5, unit: 'kg', min: 2 },
+          { id: 'inv2', name: 'Takeaway Containers', stock: 250, unit: 'pcs', min: 100 }
+        ]
+      };
+      state.seqCounter[slug] = 1;
+      saveAppState(state, true);
+      closeOnboardModal();
+      renderHQ();
+    }
+
+    function resolveIssue(id) {
+      const state = getAppState();
+      const iss = state.issues.find(i => i.id === id);
+      if (iss) {
+        iss.resolved = true;
+        saveAppState(state, true);
+        renderHQ();
+      }
+    }
+
+    function renderHQ() {
+      const state = getAppState();
+      const shops = Object.values(state.shops);
+      document.getElementById('hqOutletCount').textContent = 122 + shops.length;
+
+      document.getElementById('shopsTableBody').innerHTML = shops.map(s => `
+        <tr class="hover:bg-zinc-800/40">
+          <td class="p-3">
+            <div class="font-extrabold text-white">${s.name}</div>
+            <div class="text-zinc-400 text-[11px]">${s.branch}</div>
+          </td>
+          <td class="p-3">${s.ownerName} <span class="text-zinc-500 font-mono">(PIN: ${s.pin})</span></td>
+          <td class="p-3 font-mono text-[11px] text-sky-300">${s.razorpayKey}</td>
+          <td class="p-3"><span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">${s.plan}</span></td>
+          <td class="p-3">
+            <div class="flex flex-wrap gap-2">
+              <a href="owner.html?shop=${encodeURIComponent(s.id)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-amber-500 text-zinc-950 font-extrabold text-[11px]">
+                🖥️ Velzo POS ↗
+              </a>
+              <a href="index.html?shop=${encodeURIComponent(s.id)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-[11px]">
+                📱 Customer QR ↗
+              </a>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+
+      const openIssues = state.issues.filter(i => !i.resolved);
+      document.getElementById('hqIssueCount').textContent = openIssues.length;
+      document.getElementById('issuesContainer').innerHTML = openIssues.map(i => `
+        <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-bold text-rose-400">${i.shopName} • ${i.time}</div>
+            <div class="text-xs font-semibold text-white mt-0.5">${i.title}</div>
+          </div>
+          <button onclick="resolveIssue('${i.id}')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+            Remote Fix
+          </button>
+        </div>
+      `).join('') || '<p class="text-xs text-emerald-400">All Velzo outlets healthy. Zero open incidents.</p>';
+    }
+
+    if (sessionStorage.getItem('velzo_hq_unlocked') === '1') {
+      document.getElementById('apiGate').classList.add('hidden');
+    }
+    if (velzoChannel) velzoChannel.onmessage = () => renderHQ();
+    renderHQ();
+  </script>
+</body>
+</html>

@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Velzo POS • Shop Owner Command Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+<script>
+// Velzo SaaS Multi-Shop Store & Real-Time Cross-Tab Sync (BroadcastChannel + localStorage)
+const VELZO_STORAGE_KEY = 'velzo_cb_saas_v2';
+const velzoChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('velzo_pos_bus') : null;
+
+const DEFAULT_SHOPS = {
+  '0mini-blr-01': {
+    id: '0mini-blr-01',
+    name: '#0Mini',
+    branch: 'Indiranagar 100ft Rd, Bengaluru',
+    ownerName: 'Mukesh',
+    pin: '1234',
+    razorpayKey: 'rzp_live_0MiniBLR9921',
+    plan: 'Velzo Pro (₹999/mo)',
+    status: 'ONLINE',
+    menu: [
+      { id: 'm1', name: 'Irani Dum Chai', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: 'Bestseller' },
+      { id: 'm2', name: 'Filter Kaapi', category: 'Beverages', price: 30, packFee: 5, veg: true, tag: 'Hot' },
+      { id: 'm3', name: 'Ginger Lemon Tea', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: '' },
+      { id: 'm4', name: 'Badam Milk (Hot)', category: 'Beverages', price: 45, packFee: 8, veg: true, tag: '' },
+      { id: 'm5', name: 'Osmania Biscuits (4 pcs)', category: 'Snacks', price: 30, packFee: 4, veg: true, tag: 'Crispy' },
+      { id: 'm6', name: 'Punjabi Samosa (2 pcs)', category: 'Snacks', price: 40, packFee: 6, veg: true, tag: 'Bestseller' },
+      { id: 'm7', name: 'Bun Maska', category: 'Snacks', price: 45, packFee: 6, veg: true, tag: '' },
+      { id: 'm8', name: 'Veg Puff', category: 'Snacks', price: 35, packFee: 5, veg: true, tag: '' },
+      { id: 'm9', name: 'Chai + Samosa Combo', category: 'Combos', price: 60, packFee: 8, veg: true, tag: 'Save ₹5' }
+    ],
+    inventory: [
+      { id: 'inv1', name: 'Assam Tea Powder', stock: 2.4, unit: 'kg', min: 3.0 },
+      { id: 'inv2', name: 'Full Cream Milk', stock: 18, unit: 'L', min: 10 },
+      { id: 'inv3', name: 'Organic Sugar', stock: 4.5, unit: 'kg', min: 5.0 },
+      { id: 'inv4', name: 'Ripple Paper Cups (150ml)', stock: 320, unit: 'pcs', min: 500 },
+      { id: 'inv5', name: 'Takeaway Kraft Carry Bags', stock: 85, unit: 'pcs', min: 100 }
+    ]
+  },
+  '0mini-chn-02': {
+    id: '0mini-chn-02',
+    name: '#0Mini Express - Adyar',
+    branch: 'Adyar Depot, Chennai',
+    ownerName: 'Karthik R.',
+    pin: '1234',
+    razorpayKey: 'rzp_live_0MiniCHN4410',
+    plan: 'Velzo Enterprise (₹1,499/mo)',
+    status: 'ONLINE',
+    menu: [
+      { id: 'c1', name: 'Madras Filter Coffee', category: 'Beverages', price: 30, packFee: 5, veg: true, tag: 'Bestseller' },
+      { id: 'c2', name: 'Masala Chai', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: '' },
+      { id: 'c3', name: 'Medhu Vada (2 pcs)', category: 'Snacks', price: 40, packFee: 6, veg: true, tag: 'Hot' },
+      { id: 'c4', name: 'Mini Tiffin Box', category: 'Combos', price: 85, packFee: 10, veg: true, tag: 'Value' }
+    ],
+    inventory: [
+      { id: 'inv1', name: 'Chicory Coffee Blend', stock: 4.2, unit: 'kg', min: 2.5 },
+      { id: 'inv2', name: 'Paper Cups', stock: 640, unit: 'pcs', min: 300 }
+    ]
+  }
+};
+
+function generateSeedOrders() {
+  const now = new Date();
+  const orders = [];
+  const sampleItems = [
+    [{ name: 'Irani Dum Chai', qty: 2, price: 25, packFee: 5 }, { name: 'Punjabi Samosa (2 pcs)', qty: 1, price: 40, packFee: 6 }],
+    [{ name: 'Filter Kaapi', qty: 3, price: 30, packFee: 5 }],
+    [{ name: 'Chai + Samosa Combo', qty: 2, price: 60, packFee: 8 }, { name: 'Bun Maska', qty: 1, price: 45, packFee: 6 }],
+    [{ name: 'Ginger Lemon Tea', qty: 2, price: 25, packFee: 5 }, { name: 'Osmania Biscuits (4 pcs)', qty: 1, price: 30, packFee: 4 }]
+  ];
+  for (let d = 0; d < 45; d++) {
+    const dt = new Date(now.getTime() - d * 86400000);
+    const count = d === 0 ? 4 : (2 + (d % 3));
+    for (let i = 0; i < count; i++) {
+      const hr = 9 + ((i * 2 + d) % 11);
+      const min = (12 + i * 13) % 60;
+      const ampm = hr < 12 ? 'AM' : 'PM';
+      const hh = String(hr % 12 === 0 ? 12 : hr % 12).padStart(2, '0');
+      const mm = String(min).padStart(2, '0');
+      const seq = String(i + 1).padStart(2, '0');
+      const isTakeaway = (i + d) % 3 === 0;
+      const items = sampleItems[(i + d) % sampleItems.length];
+      const subtotal = items.reduce((s, x) => s + x.price * x.qty, 0);
+      const packTotal = isTakeaway ? (items.reduce((s, x) => s + x.packFee * x.qty, 0) + 5) : 0;
+      const gst = Math.round((subtotal + packTotal) * 0.05);
+      const total = subtotal + packTotal + gst;
+      const status = (d === 0 && i === count - 1) ? 'NEW' : ((d === 0 && i === count - 2) ? 'PREPARING' : 'COMPLETED');
+      orders.push({
+        id: isTakeaway ? `TKW-${ampm} ${hh}${mm}#${seq}` : `${ampm} ${hh}${mm}#${seq}`,
+        seqNum: i + 1,
+        shopId: '0mini-blr-01',
+        type: isTakeaway ? 'TAKEAWAY' : 'DINE-IN',
+        items,
+        subtotal,
+        packTotal,
+        gst,
+        total,
+        status,
+        paymentMethod: ['UPI (GPay)', 'UPI (PhonePe)', 'Card', 'UPI (Paytm)'][i % 4],
+        razorpayPaymentId: 'pay_' + Math.random().toString(36).substring(2, 11).toUpperCase(),
+        note: i % 2 === 0 ? 'Less sugar in tea' : '',
+        dateISO: dt.toISOString().slice(0, 10),
+        timeStr: `${hh}:${mm} ${ampm}`,
+        createdAt: dt.getTime() - (10 - i) * 600000
+      });
+    }
+  }
+  return orders;
+}
+
+function getAppState() {
+  try {
+    const raw = localStorage.getItem(VELZO_STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  const initial = {
+    shops: DEFAULT_SHOPS,
+    orders: generateSeedOrders(),
+    seqCounter: { '0mini-blr-01': 5, '0mini-chn-02': 1 },
+    issues: [
+      { id: 'ISS-401', shopId: '0mini-blr-01', shopName: '#0Mini (Indiranagar)', severity: 'MEDIUM', title: 'Ripple Paper Cups below reorder threshold (320 left)', time: '6 mins ago', resolved: false },
+      { id: 'ISS-402', shopId: '0mini-chn-02', shopName: '#0Mini Express - Adyar', severity: 'HIGH', title: 'Razorpay webhook retry delay (1200ms)', time: '14 mins ago', resolved: false }
+    ]
+  };
+  saveAppState(initial, false);
+  return initial;
+}
+
+function saveAppState(state, broadcast = true) {
+  try {
+    localStorage.setItem(VELZO_STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {}
+  if (broadcast && velzoChannel) {
+    velzoChannel.postMessage({ type: 'STATE_UPDATED', ts: Date.now() });
+  }
+}
+
+function getQueryParam(key, fallback) {
+  const params = new URLSearchParams(window.location.search);
+  return params.get(key) || fallback;
+}
+
+function playBeep(type = 'ready') {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    if (type === 'ready') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.16);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.55);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    }
+  } catch (e) {}
+}
+</script>
+
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <div id="pinGate" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl text-center">
+      <div class="w-12 h-12 rounded-2xl bg-amber-500 text-slate-950 font-black text-xl flex items-center justify-center mx-auto">VZ</div>
+      <div>
+        <span class="text-[10px] uppercase tracking-widest text-amber-400 font-bold">Velzo POS • CreativeBerg Tech</span>
+        <h2 id="gateShopName" class="text-xl font-extrabold mt-0.5">#0Mini Owner Portal</h2>
+        <p class="text-xs text-slate-400 mt-1">Enter counter staff PIN (Default: <code class="text-amber-300">1234</code>)</p>
+      </div>
+      <input id="pinInput" type="password" maxlength="6" placeholder="••••" class="w-full text-center tracking-[0.5em] text-xl font-black bg-slate-950 border border-slate-700 rounded-xl py-3 focus:outline-none focus:border-amber-500" />
+      <p id="pinError" class="hidden text-xs text-rose-400 font-semibold">Invalid PIN. Try 1234.</p>
+      <button onclick="unlockOwner()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">
+        Unlock Velzo POS
+      </button>
+      <button onclick="document.getElementById('pinInput').value='1234'; unlockOwner();" class="text-xs text-slate-400 hover:text-amber-300 underline">
+        Quick Demo Unlock (PIN 1234)
+      </button>
+    </div>
+  </div>
+
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 font-black flex items-center justify-center">VZ</div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="ownerShopTitle" class="font-extrabold text-base sm:text-lg">#0Mini • Velzo POS</h1>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">LIVE SYNC</span>
+          </div>
+          <p id="ownerShopBranch" class="text-xs text-slate-400">Powered by Velzo • CreativeBerg Tech</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="simulateIncomingOrder()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+          + Simulate Incoming QR Order
+        </button>
+        <a id="customerPreviewLink" href="index.html" target="_blank" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-bold">
+          📱 Open Customer QR Menu ↗
+        </a>
+        <a href="admin.html" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold">
+          ⚡ Velzo HQ
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs text-slate-400">Today's Revenue</div>
+        <div id="kpiTodayRev" class="text-2xl font-black text-emerald-400 mt-1">₹0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs text-slate-400">Active Kitchen Queue</div>
+        <div id="kpiActiveQueue" class="text-2xl font-black text-amber-400 mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs text-slate-400">90-Day Total Orders</div>
+        <div id="kpiTotalOrders" class="text-2xl font-black text-sky-400 mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs text-slate-400">Low Stock Alerts</div>
+        <div id="kpiLowStock" class="text-2xl font-black text-rose-400 mt-1">0</div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+      <button onclick="switchTab('queue')" id="tab-queue" class="tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 text-slate-950">🔥 Live Kitchen Queue (FIFO)</button>
+      <button onclick="switchTab('ledger')" id="tab-ledger" class="tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-slate-300 border border-slate-800">🧾 3-Month Bills & Statements</button>
+      <button onclick="switchTab('analytics')" id="tab-analytics" class="tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-slate-300 border border-slate-800">📊 Sales & Beverage Charts</button>
+      <button onclick="switchTab('inventory')" id="tab-inventory" class="tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-slate-300 border border-slate-800">📦 Inventory & Reorder Alerts</button>
+    </div>
+
+    <section id="view-queue" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></section>
+
+    <section id="view-ledger" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-extrabold text-base">90-Day Duplicate Bill Ledger</h2>
+          <p class="text-xs text-slate-400">Filter by date range and export CSV or Print GST Statement</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="filterFrom" type="date" onchange="renderLedger()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs" />
+          <input id="filterTo" type="date" onchange="renderLedger()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs" />
+          <button onclick="exportCSV()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">⬇ Download CSV Statement</button>
+          <button onclick="window.print()" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">🖨️ Print GST Report</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950 text-slate-400 uppercase">
+            <tr>
+              <th class="p-3">Order ID</th>
+              <th class="p-3">Type</th>
+              <th class="p-3">Date & Time</th>
+              <th class="p-3">Items</th>
+              <th class="p-3">Pack Fee</th>
+              <th class="p-3">Total (incl. GST)</th>
+              <th class="p-3">Payment</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="view-analytics" class="hidden space-y-4">
+      <div class="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <h2 class="font-extrabold text-base">Beverage & Revenue Breakdown</h2>
+        <div class="flex gap-2">
+          <button onclick="setAnalyticsPeriod('daily')" id="p-daily" class="px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950">Daily</button>
+          <button onclick="setAnalyticsPeriod('weekly')" id="p-weekly" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-300">Weekly</button>
+          <button onclick="setAnalyticsPeriod('monthly')" id="p-monthly" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-300">Monthly</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <h3 class="font-bold text-sm text-amber-400">Top Selling Beverages & Snacks (Units Sold)</h3>
+          <div id="beverageBars" class="space-y-3"></div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <h3 class="font-bold text-sm text-emerald-400">Dine-In vs Takeaway Revenue Split</h3>
+          <div id="channelSplit" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-inventory" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <h2 class="font-extrabold text-base">Raw Material Stock & Auto-Reorder Reminders</h2>
+      <div id="inventoryList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+  </main>
+
+  <script>
+    const currentShopId = getQueryParam('shop', '0mini-blr-01');
+    let analyticsPeriod = 'monthly';
+    let knownOrderCount = 0;
+
+    function getShop() {
+      const state = getAppState();
+      return state.shops[currentShopId] || Object.values(state.shops)[0];
+    }
+
+    function unlockOwner() {
+      const shop = getShop();
+      const val = document.getElementById('pinInput').value.trim();
+      if (val === shop.pin || val === '1234') {
+        document.getElementById('pinGate').classList.add('hidden');
+        sessionStorage.setItem('velzo_owner_unlocked_' + currentShopId, '1');
+      } else {
+        document.getElementById('pinError').classList.remove('hidden');
+      }
+    }
+
+    function switchTab(tab) {
+      ['queue', 'ledger', 'analytics', 'inventory'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
+        document.getElementById('tab-' + t).className = t === tab
+          ? 'tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 text-slate-950'
+          : 'tab-btn px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-900 text-slate-300 border border-slate-800';
+      });
+      if (tab === 'ledger') renderLedger();
+      if (tab === 'analytics') renderAnalytics();
+      if (tab === 'inventory') renderInventory();
+    }
+
+    function updateOrderStatus(orderId, newStatus) {
+      const state = getAppState();
+      const ord = state.orders.find(o => o.id === orderId);
+      if (!ord) return;
+      ord.status = newStatus;
+      saveAppState(state, true);
+      refreshAll();
+    }
+
+    function simulateIncomingOrder() {
+      const state = getAppState();
+      const shop = getShop();
+      const now = new Date();
+      const ampm = now.getHours() < 12 ? 'AM' : 'PM';
+      const hh = String(now.getHours() % 12 === 0 ? 12 : now.getHours() % 12).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const nextSeq = state.seqCounter[currentShopId] || 1;
+      state.seqCounter[currentShopId] = nextSeq + 1;
+      const isTakeaway = nextSeq % 2 === 0;
+      const id = isTakeaway ? `TKW-${ampm} ${hh}${mm}#${String(nextSeq).padStart(2, '0')}` : `${ampm} ${hh}${mm}#${String(nextSeq).padStart(2, '0')}`;
+      const item = shop.menu[0];
+      const packTotal = isTakeaway ? (item.packFee * 2 + 5) : 0;
+      const subtotal = item.price * 2;
+      const gst = Math.round((subtotal + packTotal) * 0.05);
+
+      state.orders.unshift({
+        id,
+        seqNum: nextSeq,
+        shopId: currentShopId,
+        type: isTakeaway ? 'TAKEAWAY' : 'DINE-IN',
+        items: [{ name: item.name, qty: 2, price: item.price, packFee: item.packFee }],
+        subtotal,
+        packTotal,
+        gst,
+        total: subtotal + packTotal + gst,
+        status: 'NEW',
+        paymentMethod: 'UPI (GPay)',
+        razorpayPaymentId: 'pay_' + Math.random().toString(36).substring(2, 10).toUpperCase(),
+        note: 'Extra hot',
+        dateISO: now.toISOString().slice(0, 10),
+        timeStr: `${hh}:${mm} ${ampm}`,
+        createdAt: Date.now()
+      });
+      saveAppState(state, true);
+      playBeep('new');
+      refreshAll();
+    }
+
+    function renderQueue() {
+      const state = getAppState();
+      const orders = state.orders.filter(o => o.shopId === currentShopId);
+      const active = orders.filter(o => o.status !== 'COMPLETED');
+
+      if (knownOrderCount > 0 && orders.length > knownOrderCount) {
+        playBeep('new');
+      }
+      knownOrderCount = orders.length;
+
+      const todayISO = new Date().toISOString().slice(0, 10);
+      const todayRev = orders.filter(o => o.dateISO === todayISO).reduce((s, o) => s + o.total, 0);
+      const shop = getShop();
+      const lowStock = shop.inventory.filter(i => i.stock <= i.min).length;
+
+      document.getElementById('kpiTodayRev').textContent = '₹' + todayRev.toLocaleString('en-IN');
+      document.getElementById('kpiActiveQueue').textContent = active.length;
+      document.getElementById('kpiTotalOrders').textContent = orders.length;
+      document.getElementById('kpiLowStock').textContent = lowStock;
+
+      const container = document.getElementById('view-queue');
+      if (active.length === 0) {
+        container.innerHTML = `<div class="col-span-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 text-sm">No active orders in kitchen queue. Click <b>+ Simulate Incoming QR Order</b> or order from the Customer QR Menu!</div>`;
+        return;
+      }
+
+      container.innerHTML = active.map(o => `
+        <div class="rounded-2xl p-4 border-2 ${o.type === 'TAKEAWAY' ? 'bg-indigo-950/30 border-indigo-500/50 border-dashed' : 'bg-slate-900 border-slate-800'} space-y-3">
+          <div class="flex items-start justify-between">
+            <div>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${o.type === 'TAKEAWAY' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-emerald-500/20 text-emerald-300'}">${o.type}</span>
+              <h3 class="text-lg font-black font-mono mt-1">${o.id}</h3>
+              <p class="text-[11px] text-slate-400">${o.timeStr} • ${o.paymentMethod}</p>
+            </div>
+            <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg ${o.status === 'NEW' ? 'bg-amber-500/20 text-amber-300' : o.status === 'PREPARING' ? 'bg-orange-500/20 text-orange-300' : 'bg-emerald-500/20 text-emerald-300'}">${o.status}</span>
+          </div>
+          <div class="bg-slate-950/70 rounded-xl p-3 text-xs space-y-1">
+            ${o.items.map(i => `<div class="flex justify-between"><span>${i.name} × ${i.qty}</span><span class="font-bold">₹${i.price * i.qty}</span></div>`).join('')}
+            ${o.packTotal > 0 ? `<div class="flex justify-between text-indigo-300"><span>Parcel Box & Carry Bag</span><span>₹${o.packTotal}</span></div>` : ''}
+            ${o.note ? `<div class="text-amber-300 pt-1">Note: "${o.note}"</div>` : ''}
+            <div class="flex justify-between font-black text-white pt-1.5 border-t border-slate-800"><span>Paid Total</span><span>₹${o.total}</span></div>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-[11px] font-extrabold">
+            <button onclick="updateOrderStatus('${o.id}', 'PREPARING')" class="py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950">🔥 Prepare</button>
+            <button onclick="updateOrderStatus('${o.id}', 'READY')" class="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white">🔔 Ready</button>
+            <button onclick="updateOrderStatus('${o.id}', 'COMPLETED')" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200">✓ Handed</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function getFilteredOrders() {
+      const state = getAppState();
+      const from = document.getElementById('filterFrom').value;
+      const to = document.getElementById('filterTo').value;
+      return state.orders.filter(o => {
+        if (o.shopId !== currentShopId) return false;
+        if (from && o.dateISO < from) return false;
+        if (to && o.dateISO > to) return false;
+        return true;
+      });
+    }
+
+    function renderLedger() {
+      const rows = getFilteredOrders();
+      document.getElementById('ledgerBody').innerHTML = rows.slice(0, 60).map(o => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="p-3 font-mono font-bold text-amber-300">${o.id}</td>
+          <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${o.type === 'TAKEAWAY' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-emerald-500/20 text-emerald-300'}">${o.type}</span></td>
+          <td class="p-3 text-slate-400">${o.dateISO} • ${o.timeStr}</td>
+          <td class="p-3">${o.items.map(i => `${i.name} (${i.qty})`).join(', ')}</td>
+          <td class="p-3 text-slate-400">₹${o.packTotal}</td>
+          <td class="p-3 font-extrabold text-white">₹${o.total}</td>
+          <td class="p-3 text-slate-400">${o.paymentMethod}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportCSV() {
+      const rows = getFilteredOrders();
+      const csv = [
+        ['Order ID', 'Type', 'Date', 'Time', 'Subtotal', 'Pack Fee', 'GST', 'Total', 'Payment Method', 'Razorpay ID'].join(','),
+        ...rows.map(o => [o.id, o.type, o.dateISO, o.timeStr, o.subtotal, o.packTotal, o.gst, o.total, `"${o.paymentMethod}"`, o.razorpayPaymentId].join(','))
+      ].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Velzo_${getShop().name.replace(/[^a-z0-9]/gi, '_')}_Statement.csv`;
+      a.click();
+    }
+
+    function setAnalyticsPeriod(p) {
+      analyticsPeriod = p;
+      ['daily', 'weekly', 'monthly'].forEach(k => {
+        document.getElementById('p-' + k).className = k === p
+          ? 'px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950'
+          : 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-300';
+      });
+      renderAnalytics();
+    }
+
+    function renderAnalytics() {
+      const state = getAppState();
+      const now = Date.now();
+      const days = analyticsPeriod === 'daily' ? 1 : analyticsPeriod === 'weekly' ? 7 : 30;
+      const cutoff = now - days * 86400000;
+      const orders = state.orders.filter(o => o.shopId === currentShopId && o.createdAt >= cutoff);
+
+      const counts = {};
+      let dineRev = 0, takeRev = 0;
+      orders.forEach(o => {
+        if (o.type === 'TAKEAWAY') takeRev += o.total; else dineRev += o.total;
+        o.items.forEach(i => { counts[i.name] = (counts[i.name] || 0) + i.qty; });
+      });
+
+      const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      const maxVal = sorted[0] ? sorted[0][1] : 1;
+      document.getElementById('beverageBars').innerHTML = sorted.map(([name, qty]) => `
+        <div>
+          <div class="flex justify-between text-xs mb-1"><span>${name}</span><span class="font-bold text-amber-300">${qty} sold</span></div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div class="h-full bg-amber-500 rounded-full" style="width:${Math.round((qty / maxVal) * 100)}%"></div>
+          </div>
+        </div>
+      `).join('') || '<p class="text-xs text-slate-400">No sales in selected period.</p>';
+
+      const grand = (dineRev + takeRev) || 1;
+      document.getElementById('channelSplit').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex justify-between items-center">
+          <span class="text-xs font-bold text-emerald-400">🍽️ Dine-In Sales (${Math.round((dineRev / grand) * 100)}%)</span>
+          <span class="text-base font-black">₹${dineRev.toLocaleString('en-IN')}</span>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex justify-between items-center">
+          <span class="text-xs font-bold text-indigo-400">🛍️ Takeaway Parcel Sales (${Math.round((takeRev / grand) * 100)}%)</span>
+          <span class="text-base font-black">₹${takeRev.toLocaleString('en-IN')}</span>
+        </div>
+      `;
+    }
+
+    function restockItem(invId) {
+      const state = getAppState();
+      const shop = state.shops[currentShopId];
+      const item = shop.inventory.find(i => i.id === invId);
+      if (item) {
+        item.stock = +(item.stock + item.min).toFixed(1);
+        saveAppState(state, true);
+        renderInventory();
+        renderQueue();
+      }
+    }
+
+    function renderInventory() {
+      const shop = getShop();
+      document.getElementById('inventoryList').innerHTML = shop.inventory.map(i => {
+        const low = i.stock <= i.min;
+        return `
+          <div class="p-3.5 rounded-xl border ${low ? 'bg-rose-950/30 border-rose-500/40' : 'bg-slate-950 border-slate-800'} flex items-center justify-between">
+            <div>
+              <div class="font-bold text-sm flex items-center gap-2">
+                <span>${i.name}</span>
+                ${low ? '<span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-rose-500 text-white">REORDER NOW</span>' : ''}
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">Available: <b class="text-white">${i.stock} ${i.unit}</b> (Min alert: ${i.min} ${i.unit})</p>
+            </div>
+            <button onclick="restockItem('${i.id}')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300">+ Restock</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function refreshAll() {
+      const shop = getShop();
+      document.getElementById('gateShopName').textContent = shop.name + ' • Velzo POS';
+      document.getElementById('ownerShopTitle').textContent = shop.name + ' • Velzo POS';
+      document.getElementById('ownerShopBranch').textContent = shop.branch + ' • Razorpay: ' + shop.razorpayKey;
+      document.getElementById('customerPreviewLink').href = 'index.html?shop=' + encodeURIComponent(shop.id);
+      renderQueue();
+    }
+
+    if (sessionStorage.getItem('velzo_owner_unlocked_' + currentShopId) === '1') {
+      document.getElementById('pinGate').classList.add('hidden');
+    }
+    if (velzoChannel) {
+      velzoChannel.onmessage = () => refreshAll();
+    }
+    window.addEventListener('storage', () => refreshAll());
+    setInterval(refreshAll, 2500);
+    refreshAll();
+  </script>
+</body>
+</html>
