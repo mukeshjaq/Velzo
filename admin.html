@@ -3,458 +3,1554 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Velzo HQ • Super-Admin SaaS Fleet (CreativeBerg Tech)</title>
+  <title>CreativeBerg Tech • #0Mini Enterprise Super-Admin HQ</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  
-<script>
-// Velzo SaaS Multi-Shop Store & Real-Time Cross-Tab Sync (BroadcastChannel + localStorage)
-const VELZO_STORAGE_KEY = 'velzo_cb_saas_v2';
-const velzoChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('velzo_pos_bus') : null;
-
-const DEFAULT_SHOPS = {
-  '0mini-blr-01': {
-    id: '0mini-blr-01',
-    name: '#0Mini',
-    branch: 'Indiranagar 100ft Rd, Bengaluru',
-    ownerName: 'Mukesh',
-    pin: '1234',
-    razorpayKey: 'rzp_live_0MiniBLR9921',
-    plan: 'Velzo Pro (₹999/mo)',
-    status: 'ONLINE',
-    menu: [
-      { id: 'm1', name: 'Irani Dum Chai', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: 'Bestseller' },
-      { id: 'm2', name: 'Filter Kaapi', category: 'Beverages', price: 30, packFee: 5, veg: true, tag: 'Hot' },
-      { id: 'm3', name: 'Ginger Lemon Tea', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: '' },
-      { id: 'm4', name: 'Badam Milk (Hot)', category: 'Beverages', price: 45, packFee: 8, veg: true, tag: '' },
-      { id: 'm5', name: 'Osmania Biscuits (4 pcs)', category: 'Snacks', price: 30, packFee: 4, veg: true, tag: 'Crispy' },
-      { id: 'm6', name: 'Punjabi Samosa (2 pcs)', category: 'Snacks', price: 40, packFee: 6, veg: true, tag: 'Bestseller' },
-      { id: 'm7', name: 'Bun Maska', category: 'Snacks', price: 45, packFee: 6, veg: true, tag: '' },
-      { id: 'm8', name: 'Veg Puff', category: 'Snacks', price: 35, packFee: 5, veg: true, tag: '' },
-      { id: 'm9', name: 'Chai + Samosa Combo', category: 'Combos', price: 60, packFee: 8, veg: true, tag: 'Save ₹5' }
-    ],
-    inventory: [
-      { id: 'inv1', name: 'Assam Tea Powder', stock: 2.4, unit: 'kg', min: 3.0 },
-      { id: 'inv2', name: 'Full Cream Milk', stock: 18, unit: 'L', min: 10 },
-      { id: 'inv3', name: 'Organic Sugar', stock: 4.5, unit: 'kg', min: 5.0 },
-      { id: 'inv4', name: 'Ripple Paper Cups (150ml)', stock: 320, unit: 'pcs', min: 500 },
-      { id: 'inv5', name: 'Takeaway Kraft Carry Bags', stock: 85, unit: 'pcs', min: 100 }
-    ]
-  },
-  '0mini-chn-02': {
-    id: '0mini-chn-02',
-    name: '#0Mini Express - Adyar',
-    branch: 'Adyar Depot, Chennai',
-    ownerName: 'Karthik R.',
-    pin: '1234',
-    razorpayKey: 'rzp_live_0MiniCHN4410',
-    plan: 'Velzo Enterprise (₹1,499/mo)',
-    status: 'ONLINE',
-    menu: [
-      { id: 'c1', name: 'Madras Filter Coffee', category: 'Beverages', price: 30, packFee: 5, veg: true, tag: 'Bestseller' },
-      { id: 'c2', name: 'Masala Chai', category: 'Beverages', price: 25, packFee: 5, veg: true, tag: '' },
-      { id: 'c3', name: 'Medhu Vada (2 pcs)', category: 'Snacks', price: 40, packFee: 6, veg: true, tag: 'Hot' },
-      { id: 'c4', name: 'Mini Tiffin Box', category: 'Combos', price: 85, packFee: 10, veg: true, tag: 'Value' }
-    ],
-    inventory: [
-      { id: 'inv1', name: 'Chicory Coffee Blend', stock: 4.2, unit: 'kg', min: 2.5 },
-      { id: 'inv2', name: 'Paper Cups', stock: 640, unit: 'pcs', min: 300 }
-    ]
-  }
-};
-
-function generateSeedOrders() {
-  const now = new Date();
-  const orders = [];
-  const sampleItems = [
-    [{ name: 'Irani Dum Chai', qty: 2, price: 25, packFee: 5 }, { name: 'Punjabi Samosa (2 pcs)', qty: 1, price: 40, packFee: 6 }],
-    [{ name: 'Filter Kaapi', qty: 3, price: 30, packFee: 5 }],
-    [{ name: 'Chai + Samosa Combo', qty: 2, price: 60, packFee: 8 }, { name: 'Bun Maska', qty: 1, price: 45, packFee: 6 }],
-    [{ name: 'Ginger Lemon Tea', qty: 2, price: 25, packFee: 5 }, { name: 'Osmania Biscuits (4 pcs)', qty: 1, price: 30, packFee: 4 }]
-  ];
-  for (let d = 0; d < 45; d++) {
-    const dt = new Date(now.getTime() - d * 86400000);
-    const count = d === 0 ? 4 : (2 + (d % 3));
-    for (let i = 0; i < count; i++) {
-      const hr = 9 + ((i * 2 + d) % 11);
-      const min = (12 + i * 13) % 60;
-      const ampm = hr < 12 ? 'AM' : 'PM';
-      const hh = String(hr % 12 === 0 ? 12 : hr % 12).padStart(2, '0');
-      const mm = String(min).padStart(2, '0');
-      const seq = String(i + 1).padStart(2, '0');
-      const isTakeaway = (i + d) % 3 === 0;
-      const items = sampleItems[(i + d) % sampleItems.length];
-      const subtotal = items.reduce((s, x) => s + x.price * x.qty, 0);
-      const packTotal = isTakeaway ? (items.reduce((s, x) => s + x.packFee * x.qty, 0) + 5) : 0;
-      const gst = Math.round((subtotal + packTotal) * 0.05);
-      const total = subtotal + packTotal + gst;
-      const status = (d === 0 && i === count - 1) ? 'NEW' : ((d === 0 && i === count - 2) ? 'PREPARING' : 'COMPLETED');
-      orders.push({
-        id: isTakeaway ? `TKW-${ampm} ${hh}${mm}#${seq}` : `${ampm} ${hh}${mm}#${seq}`,
-        seqNum: i + 1,
-        shopId: '0mini-blr-01',
-        type: isTakeaway ? 'TAKEAWAY' : 'DINE-IN',
-        items,
-        subtotal,
-        packTotal,
-        gst,
-        total,
-        status,
-        paymentMethod: ['UPI (GPay)', 'UPI (PhonePe)', 'Card', 'UPI (Paytm)'][i % 4],
-        razorpayPaymentId: 'pay_' + Math.random().toString(36).substring(2, 11).toUpperCase(),
-        note: i % 2 === 0 ? 'Less sugar in tea' : '',
-        dateISO: dt.toISOString().slice(0, 10),
-        timeStr: `${hh}:${mm} ${ampm}`,
-        createdAt: dt.getTime() - (10 - i) * 600000
-      });
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            brand: {
+              950: '#090d16',
+              900: '#0f172a',
+              800: '#1e293b',
+              700: '#334155',
+              600: '#4f46e5',
+              500: '#6366f1',
+              400: '#818cf8',
+            }
+          }
+        }
+      }
     }
-  }
-  return orders;
-}
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-function getAppState() {
-  try {
-    const raw = localStorage.getItem(VELZO_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {}
-  const initial = {
-    shops: DEFAULT_SHOPS,
-    orders: generateSeedOrders(),
-    seqCounter: { '0mini-blr-01': 5, '0mini-chn-02': 1 },
-    issues: [
-      { id: 'ISS-401', shopId: '0mini-blr-01', shopName: '#0Mini (Indiranagar)', severity: 'MEDIUM', title: 'Ripple Paper Cups below reorder threshold (320 left)', time: '6 mins ago', resolved: false },
-      { id: 'ISS-402', shopId: '0mini-chn-02', shopName: '#0Mini Express - Adyar', severity: 'HIGH', title: 'Razorpay webhook retry delay (1200ms)', time: '14 mins ago', resolved: false }
-    ]
-  };
-  saveAppState(initial, false);
-  return initial;
-}
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-function saveAppState(state, broadcast = true) {
-  try {
-    localStorage.setItem(VELZO_STORAGE_KEY, JSON.stringify(state));
-  } catch (e) {}
-  if (broadcast && velzoChannel) {
-    velzoChannel.postMessage({ type: 'STATE_UPDATED', ts: Date.now() });
-  }
-}
-
-function getQueryParam(key, fallback) {
-  const params = new URLSearchParams(window.location.search);
-  return params.get(key) || fallback;
-}
-
-function playBeep(type = 'ready') {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    if (type === 'ready') {
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.16);
-      gain.gain.setValueAtTime(0.25, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.55);
-    } else {
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(660, ctx.currentTime);
-      gain.gain.setValueAtTime(0.18, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.3);
+    @keyframes toastSlide {
+      from { transform: translateY(-14px) scale(0.97); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
     }
-  } catch (e) {}
-}
-</script>
+    .toast-enter { animation: toastSlide 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.3); }
+    }
+    .live-dot { animation: pulseDot 1.8s infinite; }
+  </style>
 </head>
-<body class="bg-zinc-950 text-zinc-100 min-h-screen">
-  <div id="apiGate" class="fixed inset-0 z-50 bg-zinc-950/95 backdrop-blur flex items-center justify-center p-4">
-    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-      <div class="flex items-center gap-3">
-        <div class="w-11 h-11 rounded-2xl bg-amber-500 text-zinc-950 font-black flex items-center justify-center">VZ</div>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- GLOBAL NOTIFICATION TOAST STACK -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 w-[92%] max-w-sm pointer-events-none"></div>
+
+  <!-- =========================================================================
+       1. MASTER SUPER-ADMIN API KEY SECURITY GATE
+       ========================================================================= -->
+  <div id="api-gate-screen" class="fixed inset-0 z-50 bg-brand-950 text-white flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-brand-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center font-mono font-extrabold text-xl shadow-lg shadow-indigo-600/30">
+          CB
+        </div>
         <div>
-          <span class="text-[10px] font-bold uppercase tracking-widest text-amber-400">Velzo • CreativeBerg Tech</span>
-          <h2 class="text-lg font-extrabold">Velzo Super-Admin Master HQ</h2>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-lg tracking-tight">CreativeBerg Tech</h1>
+            <span class="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[10px] font-mono font-bold">
+              HQ MASTER
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">#0Mini Multi-Outlet Cloud POS & SaaS Control Plane</p>
         </div>
       </div>
-      <p class="text-xs text-zinc-400">Enter your Root Master API Key to manage 100+ Velzo outlets, remote issues, Razorpay routing, and SaaS billing.</p>
-      <input id="apiKeyInput" type="password" placeholder="velzo_live_master_..." class="w-full font-mono text-xs bg-zinc-950 border border-zinc-700 rounded-xl px-3.5 py-3 focus:outline-none focus:border-amber-500" />
-      <p id="apiErr" class="hidden text-xs text-rose-400 font-semibold">Invalid API Key. Use velzo_live_master_99x7</p>
-      <button onclick="verifyMasterKey()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-sm">
-        Authenticate Velzo HQ
-      </button>
-      <button onclick="document.getElementById('apiKeyInput').value='velzo_live_master_99x7'; verifyMasterKey();" class="w-full text-center text-xs text-zinc-400 hover:text-amber-300 underline">
-        Use Demo Key: velzo_live_master_99x7
-      </button>
+
+      <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs text-slate-300 space-y-1">
+        <div class="font-bold text-amber-300 flex items-center gap-1.5">
+          <span>🔐 Master API Key Authentication Required</span>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Access to 120+ live cafe tenants, Razorpay gateway webhooks, remote POS impersonation, and SaaS billing ledgers is restricted to verified Super-Admin keys.
+        </p>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+            Master Root API Key
+          </label>
+          <div class="relative">
+            <input type="password" id="master-api-input" placeholder="cb_live_master_..."
+              onkeydown="if(event.key==='Enter') unlockMasterDashboard()"
+              class="w-full px-4 py-3 text-sm font-mono bg-slate-950 border border-slate-700 rounded-2xl text-emerald-400 focus:outline-none focus:border-indigo-500">
+            <button type="button" onclick="toggleApiInputVisibility()"
+              class="absolute right-3 top-3 text-xs text-slate-400 hover:text-white font-mono">
+              SHOW
+            </button>
+          </div>
+          <p id="api-error-msg" class="hidden text-xs text-rose-400 font-semibold mt-1.5">
+            Invalid Master API Key. Must begin with <code>cb_live_master_</code>.
+          </p>
+        </div>
+
+        <button onclick="unlockMasterDashboard()"
+          class="w-full py-3.5 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-sm shadow-lg shadow-indigo-600/25 transition active:scale-[0.99]">
+          Authenticate & Enter HQ Command Center →
+        </button>
+
+        <div class="pt-2 border-t border-slate-800 flex items-center justify-between text-[11px]">
+          <span class="text-slate-500">Quick Demo Access:</span>
+          <button onclick="fillDemoApiKey()"
+            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 font-mono font-bold transition">
+            Use cb_live_master_99x7
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
-  <header class="bg-zinc-900 border-b border-zinc-800 px-4 py-3 sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-amber-500 text-zinc-950 font-black flex items-center justify-center">VZ</div>
-        <div>
-          <h1 class="font-extrabold text-base sm:text-lg">Velzo HQ • SaaS Fleet Command</h1>
-          <p class="text-xs text-zinc-400">124 Active Outlets • Built by CreativeBerg Tech</p>
+  <!-- =========================================================================
+       2. MAIN SUPER-ADMIN SHELL (SIDEBAR + WORKSPACE)
+       ========================================================================= -->
+  <div id="master-shell" class="hidden flex-1 flex flex-col lg:flex-row">
+
+    <!-- LEFT ENTERPRISE SIDEBAR -->
+    <aside class="bg-brand-950 text-white lg:w-68 shrink-0 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-800">
+      <div>
+        <!-- Company Brand -->
+        <div class="p-4 lg:p-5 border-b border-slate-800/80 flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center font-mono font-extrabold text-base shadow-inner">
+              CB
+            </div>
+            <div>
+              <div class="font-extrabold text-sm tracking-tight leading-tight">CreativeBerg Tech</div>
+              <div class="text-[11px] text-indigo-300 font-mono">#0Mini SaaS HQ • v2.4</div>
+            </div>
+          </div>
+          <span class="lg:hidden px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-bold">
+            124 SHOPS
+          </span>
         </div>
+
+        <!-- Primary HQ Navigation -->
+        <nav class="p-2.5 lg:p-3 flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar">
+          <button onclick="switchHqTab('fleet')" id="nav-hq-fleet"
+            class="hq-nav flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-indigo-600 text-white shadow-sm">
+            <span class="flex items-center gap-2.5"><span>🏪</span><span>100+ Outlet Fleet & Ops</span></span>
+            <span id="nav-badge-fleet" class="px-1.5 py-0.5 rounded-full bg-indigo-950 text-indigo-200 font-mono text-[10px]">124</span>
+          </button>
+
+          <button onclick="switchHqTab('issues')" id="nav-hq-issues"
+            class="hq-nav flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800/80 hover:text-white">
+            <span class="flex items-center gap-2.5"><span>🛠️</span><span>Remote Issue Resolver</span></span>
+            <span id="nav-badge-issues" class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white font-mono text-[10px]">4</span>
+          </button>
+
+          <button onclick="switchHqTab('analytics')" id="nav-hq-analytics"
+            class="hq-nav flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800/80 hover:text-white">
+            <span class="flex items-center gap-2.5"><span>📊</span><span>Network Charts & GMV</span></span>
+          </button>
+
+          <button onclick="switchHqTab('accounts')" id="nav-hq-accounts"
+            class="hq-nav flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800/80 hover:text-white">
+            <span class="flex items-center gap-2.5"><span>💳</span><span>SaaS Accounts & API Keys</span></span>
+          </button>
+
+          <button onclick="switchHqTab('benchmark')" id="nav-hq-benchmark"
+            class="hq-nav flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800/80 hover:text-white">
+            <span class="flex items-center gap-2.5"><span>🧭</span><span>Petpooja Benchmark & Scale</span></span>
+          </button>
+        </nav>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button onclick="openOnboardModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
-          + Create New Shop & Customer Portal
+
+      <!-- Active Master Session Card -->
+      <div class="hidden lg:block p-4 border-t border-slate-800/80 space-y-3">
+        <div class="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-1.5">
+          <div class="flex items-center justify-between text-[10px] font-mono">
+            <span class="text-slate-400">ACTIVE ROOT KEY</span>
+            <span class="text-emerald-400 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> VERIFIED</span>
+          </div>
+          <div id="sidebar-masked-key" class="font-mono text-xs font-bold text-indigo-300 truncate">cb_live_••••_99x7</div>
+          <div class="text-[10px] text-slate-500">Cluster: ap-south-1 (Mumbai)</div>
+        </div>
+
+        <button onclick="lockMasterDashboard()"
+          class="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-rose-950/60 border border-slate-800 hover:border-rose-800 text-slate-300 hover:text-rose-300 text-xs font-bold transition">
+          🔒 Lock Console
         </button>
-        <a href="owner.html" target="_blank" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-300 text-xs font-bold">
-          🖥️ Open #0Mini Owner POS ↗
-        </a>
-        <a href="index.html" target="_blank" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold">
-          📱 Open #0Mini Customer QR ↗
-        </a>
       </div>
-    </div>
-  </header>
+    </aside>
 
-  <main class="max-w-7xl mx-auto px-4 py-5 space-y-5">
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-        <div class="text-xs text-zinc-400">Active Velzo Outlets</div>
-        <div id="hqOutletCount" class="text-2xl font-black text-white mt-1">124</div>
-        <div class="text-[11px] text-emerald-400 mt-0.5">+14 onboarded this month</div>
-      </div>
-      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-        <div class="text-xs text-zinc-400">Monthly Recurring Revenue (MRR)</div>
-        <div class="text-2xl font-black text-emerald-400 mt-1">₹1,38,400</div>
-        <div class="text-[11px] text-zinc-400 mt-0.5">Avg ₹1,116 / outlet</div>
-      </div>
-      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-        <div class="text-xs text-zinc-400">Daily Platform GMV</div>
-        <div class="text-2xl font-black text-amber-400 mt-1">₹4,82,950</div>
-        <div class="text-[11px] text-zinc-400 mt-0.5">99.98% Razorpay webhook uptime</div>
-      </div>
-      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4">
-        <div class="text-xs text-zinc-400">Open Remote Tickets</div>
-        <div id="hqIssueCount" class="text-2xl font-black text-rose-400 mt-1">2</div>
-        <div class="text-[11px] text-zinc-400 mt-0.5">1-Click Remote Heal Ready</div>
-      </div>
-    </div>
+    <!-- RIGHT WORKSPACE AREA -->
+    <div class="flex-1 flex flex-col min-w-0">
 
-    <section class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <!-- Top Enterprise Action Header -->
+      <header class="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
         <div>
-          <h2 class="font-extrabold text-base">Live Velzo Tenant Portals & Direct Access Links</h2>
-          <p class="text-xs text-zinc-400">Click any shop's Owner POS or Customer QR Portal to inspect, test, or resolve issues remotely</p>
+          <div class="flex items-center gap-2">
+            <h2 id="hq-header-title" class="font-extrabold text-base sm:text-lg text-slate-900">100+ Outlet Fleet & Remote Operations</h2>
+            <span class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 live-dot"></span> 99.94% Cluster Uptime
+            </span>
+          </div>
+          <p id="hq-header-sub" class="text-xs text-slate-500">Monitor every shop in real time, open any Owner POS or Customer QR portal, and provision new outlets</p>
         </div>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="bg-zinc-950 text-zinc-400 uppercase">
-            <tr>
-              <th class="p-3">Shop Name & Branch</th>
-              <th class="p-3">Owner & PIN</th>
-              <th class="p-3">Razorpay Gateway</th>
-              <th class="p-3">Velzo Plan</th>
-              <th class="p-3">Direct Portal Links</th>
-            </tr>
-          </thead>
-          <tbody id="shopsTableBody" class="divide-y divide-zinc-800"></tbody>
-        </table>
-      </div>
-    </section>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <section class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
-        <h2 class="font-extrabold text-base text-rose-400">🛠️ Remote Issue Monitor & 1-Click Fix</h2>
-        <div id="issuesContainer" class="space-y-2.5"></div>
-      </section>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="simulateLiveNetworkSpike()"
+            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold border border-slate-200 transition">
+            ⚡ Simulate Peak Rush
+          </button>
 
-      <section class="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 space-y-3">
-        <h2 class="font-extrabold text-base text-amber-400">🏆 Competitor Benchmark (Petpooja vs Velzo)</h2>
-        <div class="space-y-2 text-xs">
-          <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-            <div class="font-bold text-emerald-400">✓ Zero Hardware & Zero App Install Advantage</div>
-            <p class="text-zinc-400 mt-0.5">Unlike legacy Windows POS setups (Petpooja desktop terminals), Velzo runs instantly in any mobile/tablet browser via QR scan.</p>
+          <button onclick="openOnboardingWizard()"
+            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm flex items-center gap-1.5 transition active:scale-95">
+            <span>+ Onboard New Shop (QR + POS)</span>
+          </button>
+
+          <button onclick="lockMasterDashboard()" class="lg:hidden px-2.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">
+            🔒
+          </button>
+        </div>
+      </header>
+
+      <!-- =====================================================================
+           TAB 1: 100+ OUTLET FLEET DIRECTORY & REMOTE ACCESS
+           ===================================================================== -->
+      <main id="hq-tab-fleet" class="flex-1 p-4 sm:p-6 space-y-5 max-w-[1520px] w-full mx-auto">
+
+        <!-- Executive Network KPI Strip -->
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <div class="text-[11px] font-bold text-slate-500">Total Network GMV (Today)</div>
+            <div id="kpi-net-gmv" class="text-xl sm:text-2xl font-extrabold font-mono text-slate-900 mt-1 tabular-nums">₹0</div>
+            <div class="text-[11px] text-emerald-600 font-semibold mt-0.5">↑ 14.2% vs yesterday</div>
           </div>
-          <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-            <div class="font-bold text-amber-300">✓ Built-In FIFO Audio Queue + Parcel Box Calculator</div>
-            <p class="text-zinc-400 mt-0.5">AM/PM HHMM#SEQ numbering with automatic per-item takeaway container fees prevents peak-hour counter chaos.</p>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <div class="text-[11px] font-bold text-slate-500">Active Outlets Online</div>
+            <div id="kpi-net-outlets" class="text-xl sm:text-2xl font-extrabold font-mono text-indigo-600 mt-1 tabular-nums">0 / 0</div>
+            <div id="kpi-net-degraded" class="text-[11px] text-amber-600 font-semibold mt-0.5">0 degraded / offline</div>
           </div>
-          <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-            <div class="font-bold text-sky-300">Next Roadmap Modules for 100+ Scale</div>
-            <p class="text-zinc-400 mt-0.5">Offline PWA Queue Sync • 58mm Bluetooth Thermal KOT Bridge • Razorpay Route Split Settlements • WhatsApp Digital Bills.</p>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <div class="text-[11px] font-bold text-slate-500">Live Orders in Kitchens</div>
+            <div id="kpi-net-queue" class="text-xl sm:text-2xl font-extrabold font-mono text-amber-600 mt-1 tabular-nums">0</div>
+            <div class="text-[11px] text-slate-500 font-medium mt-0.5">Across all active counters</div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+            <div class="text-[11px] font-bold text-slate-500">CreativeBerg SaaS MRR</div>
+            <div id="kpi-net-mrr" class="text-xl sm:text-2xl font-extrabold font-mono text-emerald-700 mt-1 tabular-nums">₹0</div>
+            <div class="text-[11px] text-slate-500 font-medium mt-0.5">Recurring subscription revenue</div>
+          </div>
+
+          <div class="col-span-2 lg:col-span-1 bg-rose-50/70 p-4 rounded-2xl border border-rose-200 shadow-2xs">
+            <div class="text-[11px] font-bold text-rose-800">Open Remote Alerts</div>
+            <div id="kpi-net-alerts" class="text-xl sm:text-2xl font-extrabold font-mono text-rose-600 mt-1 tabular-nums">0</div>
+            <button onclick="switchHqTab('issues')" class="text-[11px] text-rose-700 font-extrabold hover:underline mt-0.5">
+              Resolve Remotely →
+            </button>
           </div>
         </div>
-      </section>
-    </div>
-  </main>
 
-  <div id="onboardModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-zinc-900 border border-zinc-800 rounded-3xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-zinc-800 pb-3">
-        <h3 class="font-extrabold text-lg">Provision New Velzo Shop & Customer Portal</h3>
-        <button onclick="closeOnboardModal()" class="w-8 h-8 rounded-full bg-zinc-800 text-zinc-300 font-bold">✕</button>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-        <div>
-          <label class="block font-bold text-zinc-400 mb-1">Shop Brand Name</label>
-          <input id="newShopName" type="text" placeholder="e.g., #0Mini Koramangala" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2" />
-        </div>
-        <div>
-          <label class="block font-bold text-zinc-400 mb-1">Branch Location</label>
-          <input id="newShopBranch" type="text" placeholder="e.g., 5th Block, Bengaluru" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2" />
-        </div>
-        <div>
-          <label class="block font-bold text-zinc-400 mb-1">Owner Name</label>
-          <input id="newOwnerName" type="text" placeholder="e.g., Arun Kumar" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2" />
-        </div>
-        <div>
-          <label class="block font-bold text-zinc-400 mb-1">Owner Portal PIN</label>
-          <input id="newShopPin" type="text" value="1234" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2" />
-        </div>
-        <div>
-          <label class="block font-bold text-zinc-400 mb-1">Razorpay Live Key ID</label>
-          <input id="newRzpKey" type="text" value="rzp_live_VelzoOutlet2026" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 font-mono" />
-        </div>
-        <div>
-          <label class="block font-bold text-zinc-400 mb-1">Velzo Plan</label>
-          <select id="newShopPlan" class="w-full bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2">
-            <option>Velzo Starter (₹499/mo)</option>
-            <option selected>Velzo Pro (₹999/mo)</option>
-            <option>Velzo Enterprise (₹1,499/mo)</option>
+        <!-- Fleet Search & Multi-Filter Bar -->
+        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-center">
+          <div class="lg:col-span-2 relative">
+            <input type="text" id="fleet-search" oninput="resetAndRenderFleet()"
+              placeholder="Search 124 outlets by name, ID (#0M-101), owner, or locality..."
+              class="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+            <span class="absolute left-3 top-2 text-slate-400 text-xs">🔍</span>
+          </div>
+
+          <select id="fleet-city-filter" onchange="resetAndRenderFleet()"
+            class="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl">
+            <option value="all">All Cities (5 Hubs)</option>
+            <option value="Bengaluru">Bengaluru</option>
+            <option value="Chennai">Chennai</option>
+            <option value="Hyderabad">Hyderabad</option>
+            <option value="Mumbai">Mumbai</option>
+            <option value="Pune">Pune</option>
+          </select>
+
+          <select id="fleet-status-filter" onchange="resetAndRenderFleet()"
+            class="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl">
+            <option value="all">All Health States</option>
+            <option value="Online">● Online & Healthy</option>
+            <option value="Degraded">▲ Warning / Webhook Retry</option>
+            <option value="Offline">✕ Terminal Offline</option>
+          </select>
+
+          <select id="fleet-plan-filter" onchange="resetAndRenderFleet()"
+            class="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl">
+            <option value="all">All SaaS Plans</option>
+            <option value="Starter">Starter (₹499/mo)</option>
+            <option value="Growth">Growth (₹999/mo)</option>
+            <option value="Enterprise">Enterprise (₹1,999/mo)</option>
           </select>
         </div>
+
+        <!-- Multi-Outlet Fleet Data Table -->
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-900 text-white">
+                <tr>
+                  <th class="py-3 px-4 font-bold">Outlet ID & Shop Name</th>
+                  <th class="py-3 px-4 font-bold">City & Owner</th>
+                  <th class="py-3 px-4 font-bold">Health & Ping</th>
+                  <th class="py-3 px-4 font-bold">Razorpay & Plan</th>
+                  <th class="py-3 px-4 font-bold text-right">Today GMV</th>
+                  <th class="py-3 px-4 font-bold text-center">Live Queue</th>
+                  <th class="py-3 px-4 font-bold text-right">Remote Portal Access</th>
+                </tr>
+              </thead>
+              <tbody id="fleet-tbody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+
+          <!-- Pagination Footer -->
+          <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div id="fleet-page-info" class="text-slate-500 font-medium">Showing 1–15 of 124 outlets</div>
+            <div class="flex items-center gap-1.5">
+              <button onclick="changeFleetPage(-1)" id="btn-fleet-prev"
+                class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+                ← Previous
+              </button>
+              <button onclick="changeFleetPage(1)" id="btn-fleet-next"
+                class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40">
+                Next →
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <!-- =====================================================================
+           TAB 2: REMOTE DIAGNOSTICS & ISSUE RESOLUTION CENTER
+           ===================================================================== -->
+      <main id="hq-tab-issues" class="hidden flex-1 p-4 sm:p-6 space-y-5 max-w-[1520px] w-full mx-auto">
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-extrabold text-base text-slate-900">Remote Incident & Webhook Recovery Console</h3>
+            <p class="text-xs text-slate-500">Diagnose payment webhook delays, offline counter tablets, FIFO sequence drift, or low-stock alerts without visiting the shop</p>
+          </div>
+          <button onclick="resolveAllIncidents()"
+            class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition">
+            ✓ Auto-Heal All Active Alerts
+          </button>
+        </div>
+
+        <div id="incidents-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </main>
+
+      <!-- =====================================================================
+           TAB 3: NETWORK CHARTS, BEVERAGE DEMAND & CITY ANALYTICS
+           ===================================================================== -->
+      <main id="hq-tab-analytics" class="hidden flex-1 p-4 sm:p-6 space-y-5 max-w-[1520px] w-full mx-auto">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-extrabold text-base text-slate-900">Network-Wide Sales & Beverage Intelligence (124 Outlets)</h3>
+            <p class="text-xs text-slate-500">Aggregated order volume, SaaS subscription revenue, and top beverages across all cities</p>
+          </div>
+          <div class="inline-flex bg-slate-100 p-1 rounded-xl">
+            <button onclick="setNetworkPeriod('daily')" id="net-per-daily" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-slate-900 text-white">Daily</button>
+            <button onclick="setNetworkPeriod('weekly')" id="net-per-weekly" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-slate-600">Weekly</button>
+            <button onclick="setNetworkPeriod('monthly')" id="net-per-monthly" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-slate-600">Monthly</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Network GMV Chart -->
+          <div class="lg:col-span-7 bg-white p-5 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h4 class="font-extrabold text-sm text-slate-900">📈 Total Network GMV (Dine-In vs Takeaway)</h4>
+                <p class="text-xs text-slate-500">Combined transaction volume across all #0Mini outlets</p>
+              </div>
+              <div class="flex items-center gap-3 text-[11px] font-bold">
+                <span class="flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-600"></span> Dine-In</span>
+                <span class="flex items-center gap-1 text-indigo-700"><span class="w-2.5 h-2.5 rounded-xs bg-indigo-600"></span> Takeaway</span>
+              </div>
+            </div>
+            <div id="network-gmv-chart" class="w-full overflow-x-auto pt-3"></div>
+          </div>
+
+          <!-- Top Beverages Across 100+ Shops -->
+          <div class="lg:col-span-5 bg-white p-5 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h4 class="font-extrabold text-sm text-slate-900">☕ Network Beverage Leaderboard</h4>
+                <p class="text-xs text-slate-500">Total cups ordered across all cafes</p>
+              </div>
+              <span id="net-cups-badge" class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900 font-mono font-extrabold text-xs">0 Cups</span>
+            </div>
+            <div id="network-bev-bars" class="space-y-3.5"></div>
+          </div>
+        </div>
+      </main>
+
+      <!-- =====================================================================
+           TAB 4: SAAS ACCOUNTS, TENANT API KEYS & BILLING LEDGER
+           ===================================================================== -->
+      <main id="hq-tab-accounts" class="hidden flex-1 p-4 sm:p-6 space-y-5 max-w-[1520px] w-full mx-auto">
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h3 class="font-extrabold text-base text-slate-900">Tenant API Keys, Razorpay Gateways & SaaS Subscription Accounts</h3>
+              <p class="text-xs text-slate-500">Rotate per-shop API keys, audit Razorpay merchant IDs, and download master SaaS billing CSV</p>
+            </div>
+            <button onclick="downloadMasterAccountsCSV()"
+              class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-xs transition">
+              ⬇️ Download Master SaaS Accounts CSV
+            </button>
+          </div>
+
+          <div class="overflow-x-auto max-h-[520px]">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-900 text-white sticky top-0">
+                <tr>
+                  <th class="py-3 px-4 font-bold">Outlet</th>
+                  <th class="py-3 px-4 font-bold">Tenant API Key</th>
+                  <th class="py-3 px-4 font-bold">Linked Razorpay MID</th>
+                  <th class="py-3 px-4 font-bold">SaaS Plan & Fee</th>
+                  <th class="py-3 px-4 font-bold">Billing Status</th>
+                  <th class="py-3 px-4 font-bold text-right">Key Actions</th>
+                </tr>
+              </thead>
+              <tbody id="accounts-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+
+      <!-- =====================================================================
+           TAB 5: PETPOOJA COMPETITOR BENCHMARK & SAAS SMOOTH-OPERATIONS PLAYBOOK
+           ===================================================================== -->
+      <main id="hq-tab-benchmark" class="hidden flex-1 p-4 sm:p-6 space-y-5 max-w-[1520px] w-full mx-auto">
+        <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-2xs space-y-4">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-extrabold uppercase tracking-wider">
+              Product Strategy & Competitive Analysis
+            </span>
+            <h3 class="font-extrabold text-lg text-slate-900 mt-1.5">CreativeBerg #0Mini vs. Petpooja, Posist & DotPe</h3>
+            <p class="text-xs text-slate-500 mt-0.5">
+              How your QR-first web architecture wins on speed & zero hardware cost—and the exact enterprise safeguards to run 100+ outlets smoothly.
+            </p>
+          </div>
+
+          <!-- Comparison Matrix -->
+          <div class="overflow-x-auto border border-slate-200 rounded-2xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-900 text-white">
+                <tr>
+                  <th class="py-3 px-4 font-bold">Capability</th>
+                  <th class="py-3 px-4 font-bold text-indigo-300">CreativeBerg #0Mini (Your Platform)</th>
+                  <th class="py-3 px-4 font-bold">Petpooja / Posist</th>
+                  <th class="py-3 px-4 font-bold">DotPe / UrbanPiper</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 bg-white">
+                <tr>
+                  <td class="py-3 px-4 font-extrabold">Hardware & Setup Cost</td>
+                  <td class="py-3 px-4 text-emerald-700 font-bold">₹0 Hardware — Runs on any phone/tablet browser</td>
+                  <td class="py-3 px-4 text-slate-600">Requires Windows/Android POS terminal + installation</td>
+                  <td class="py-3 px-4 text-slate-600">Cloud web + aggregator middleware setup</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-extrabold">Customer Ordering Friction</td>
+                  <td class="py-3 px-4 text-emerald-700 font-bold">Instant QR Web Page (No App Download) + Live Sound Bell</td>
+                  <td class="py-3 px-4 text-slate-600">Add-on QR module (extra annual license fee)</td>
+                  <td class="py-3 px-4 text-slate-600">WhatsApp / Web catalog link</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-extrabold">FIFO Token & AM/PM ID</td>
+                  <td class="py-3 px-4 text-emerald-700 font-bold">Built-in <code>AM/PM HHMM#SEQ</code> + Distinct Takeaway <code>@</code></td>
+                  <td class="py-3 px-4 text-slate-600">Standard numeric KOT / Bill series</td>
+                  <td class="py-3 px-4 text-slate-600">Standard alphanumeric order ID</td>
+                </tr>
+                <tr>
+                  <td class="py-3 px-4 font-extrabold">Takeaway Container Math</td>
+                  <td class="py-3 px-4 text-emerald-700 font-bold">Automatic per-beverage cup + snack box + carry bag billing</td>
+                  <td class="py-3 px-4 text-slate-600">Manual packaging charge configuration</td>
+                  <td class="py-3 px-4 text-slate-600">Flat packaging fee per order</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 6 Essential Enterprise Features to Implement Next for Smooth 100+ Shop Scale -->
+          <div class="pt-2">
+            <h4 class="font-extrabold text-sm text-slate-900 mb-3">🚀 6 High-Impact Features Recommended to Run 100+ Cafes Effortlessly</h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <div class="font-extrabold text-xs text-indigo-900">1. Offline-First PWA Queue Cache</div>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                  Tea shops often have spotty mobile data. Service Workers cache the menu & queue orders locally during 30-second Wi-Fi drops, auto-syncing once reconnected.
+                </p>
+              </div>
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <div class="font-extrabold text-xs text-indigo-900">2. Bluetooth Thermal KOT Print Bridge</div>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                  Allow counter tablets to auto-print 58mm/80mm kitchen tokens via Web Bluetooth the moment a Razorpay webhook confirms payment—zero taps needed.
+                </p>
+              </div>
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <div class="font-extrabold text-xs text-indigo-900">3. Auto-Suspend on Subscription Overdue</div>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                  Integrate Razorpay Subscriptions for your ₹499–₹1,999 SaaS plans so overdue outlets show a soft billing reminder banner before auto-pausing QR ordering.
+                </p>
+              </div>
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <div class="font-extrabold text-xs text-indigo-900">4. WhatsApp Bill & Google Review Trigger</div>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                  Send the digital receipt on WhatsApp when marked "Ready", followed 15 minutes later by a 1-tap Google Maps rating link to boost each cafe's local SEO.
+                </p>
+              </div>
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <div class="font-extrabold text-xs text-indigo-900">5. Razorpay Route Split Settlements</div>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                  Use Razorpay Route so customer payments settle directly into each shop owner's bank account while automatically deducting your platform convenience fee.
+                </p>
+              </div>
+              <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-1.5">
+                <div class="font-extrabold text-xs text-indigo-900">6. Dynamic Table-Specific QR Codes</div>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                  Append <code>?table=04</code> to each table's QR sticker so dine-in orders automatically tag the exact table number without customers typing it manually.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL A: ONE-CLICK NEW SHOP ONBOARDING WIZARD (QR + OWNER POS PROVISIONING)
+       ========================================================================= -->
+  <div id="onboarding-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200 flex flex-col max-h-[92vh]">
+      <!-- Modal Header -->
+      <div class="bg-brand-950 text-white px-5 py-4 flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-mono uppercase tracking-wider text-indigo-300">CreativeBerg Tenant Provisioning Engine</span>
+          <h3 class="font-extrabold text-base">Onboard New Cafe (Auto-Creates Customer QR & Owner POS)</h3>
+        </div>
+        <button onclick="closeOnboardingWizard()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-xs">✕</button>
       </div>
-      <div>
-        <label class="block text-xs font-bold text-zinc-400 mb-1">Custom Menu Items (Format: Item Name - Price - ParcelFee, comma separated)</label>
-        <textarea id="newMenuText" rows="3" class="w-full text-xs bg-zinc-950 border border-zinc-700 rounded-xl p-3">Special Masala Chai - 25 - 5, Filter Coffee - 30 - 5, Onion Samosa - 35 - 6, Bun Butter Jam - 40 - 6</textarea>
+
+      <!-- Wizard Step Indicators -->
+      <div class="px-5 py-2.5 bg-slate-50 border-b border-slate-200 grid grid-cols-4 gap-2 text-[11px] font-extrabold">
+        <div id="wiz-ind-1" class="text-indigo-600">1. Shop & Plan</div>
+        <div id="wiz-ind-2" class="text-slate-400">2. Menu & Prices</div>
+        <div id="wiz-ind-3" class="text-slate-400">3. Razorpay & Tax</div>
+        <div id="wiz-ind-4" class="text-slate-400">4. Live Portals</div>
       </div>
-      <button onclick="createNewShop()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm">
-        ⚡ Generate Live Customer QR & Velzo POS Links
-      </button>
+
+      <!-- Wizard Body -->
+      <div class="p-5 overflow-y-auto flex-1 space-y-4">
+
+        <!-- STEP 1: SHOP PROFILE & SAAS PLAN -->
+        <div id="wiz-step-1" class="space-y-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Shop / Cafe Name *</label>
+              <input type="text" id="ob-shop-name" placeholder="e.g., #0Mini HSR Layout"
+                class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">City / Hub *</label>
+              <select id="ob-city" class="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl">
+                <option value="Bengaluru">Bengaluru</option>
+                <option value="Chennai">Chennai</option>
+                <option value="Hyderabad">Hyderabad</option>
+                <option value="Mumbai">Mumbai</option>
+                <option value="Pune">Pune</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Shop Owner Full Name *</label>
+              <input type="text" id="ob-owner-name" placeholder="e.g., Suresh Kumar"
+                class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Owner Mobile / WhatsApp *</label>
+              <input type="text" id="ob-phone" placeholder="e.g., +91 98450 67890"
+                class="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1.5">Select CreativeBerg SaaS Subscription Plan</label>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label class="cursor-pointer border-2 border-slate-200 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/40 rounded-2xl p-3">
+                <input type="radio" name="ob-plan" value="Starter" class="hidden">
+                <div class="font-extrabold text-xs text-slate-900">Starter</div>
+                <div class="font-mono font-extrabold text-sm text-indigo-600 mt-0.5">₹499/mo</div>
+                <div class="text-[10px] text-slate-500 mt-1">QR Menu + Live KDS + Daily Bills</div>
+              </label>
+              <label class="cursor-pointer border-2 border-slate-200 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/40 rounded-2xl p-3">
+                <input type="radio" name="ob-plan" value="Growth" checked class="hidden">
+                <div class="font-extrabold text-xs text-slate-900">Growth (Popular)</div>
+                <div class="font-mono font-extrabold text-sm text-indigo-600 mt-0.5">₹999/mo</div>
+                <div class="text-[10px] text-slate-500 mt-1">+ 90-Day Analytics + Inventory Alerts</div>
+              </label>
+              <label class="cursor-pointer border-2 border-slate-200 has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50/40 rounded-2xl p-3">
+                <input type="radio" name="ob-plan" value="Enterprise" class="hidden">
+                <div class="font-extrabold text-xs text-slate-900">Enterprise</div>
+                <div class="font-mono font-extrabold text-sm text-indigo-600 mt-0.5">₹1,999/mo</div>
+                <div class="text-[10px] text-slate-500 mt-1">+ Custom Domain + WhatsApp Receipts</div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2: CUSTOM MENU & PRICING BUILDER -->
+        <div id="wiz-step-2" class="hidden space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+            <span class="text-xs font-extrabold text-slate-700">Quick-Load Menu Template:</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="loadWizardMenuTemplate('chai')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 text-[11px] font-bold">☕ Chai & Snacks</button>
+              <button type="button" onclick="loadWizardMenuTemplate('darshini')" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 text-[11px] font-bold">🥘 South Indian Tiffin</button>
+              <button type="button" onclick="loadWizardMenuTemplate('cafe')" class="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-900 text-[11px] font-bold">🥐 Modern Cafe</button>
+            </div>
+          </div>
+
+          <!-- Add Custom Item Row -->
+          <div class="grid grid-cols-12 gap-2">
+            <input type="text" id="ob-new-item-name" placeholder="Item Name (e.g., Suleimani Chai)"
+              class="col-span-5 px-3 py-2 text-xs border border-slate-200 rounded-xl">
+            <input type="number" id="ob-new-item-price" placeholder="Price ₹"
+              class="col-span-3 px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl">
+            <input type="number" id="ob-new-item-pack" placeholder="Pack ₹"
+              class="col-span-2 px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl">
+            <button type="button" onclick="addWizardMenuItem()"
+              class="col-span-2 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
+              + Add
+            </button>
+          </div>
+
+          <div id="ob-menu-preview-list" class="border border-slate-200 rounded-2xl divide-y divide-slate-100 max-h-56 overflow-y-auto"></div>
+        </div>
+
+        <!-- STEP 3: PAYMENT GATEWAY (RAZORPAY) & TAX LINKING -->
+        <div id="wiz-step-3" class="hidden space-y-3.5">
+          <div class="p-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1">
+            <div class="font-extrabold">💳 Razorpay Merchant & Route Split Configuration</div>
+            <p class="text-[11px] text-blue-800">Link the cafe owner's Razorpay Key ID & Merchant ID so customer QR payments settle directly to their bank account.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Razorpay Live Key ID *</label>
+              <input type="text" id="ob-rzp-key" value="rzp_live_89xK2mQp91L"
+                class="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Razorpay Merchant ID (MID) *</label>
+              <input type="text" id="ob-rzp-mid" value="MId_CB0Mini9482"
+                class="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">GSTIN (Optional)</label>
+              <input type="text" id="ob-gstin" placeholder="29AABCC1234D1Z5"
+                class="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Takeaway Kraft Bag Fee (₹)</label>
+              <input type="number" id="ob-bag-fee" value="5"
+                class="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-xl">
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 4: PROVISIONING COMPLETE & GENERATED LINKS -->
+        <div id="wiz-step-4" class="hidden space-y-4">
+          <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-1">
+            <div class="text-2xl">🎉</div>
+            <h4 class="font-extrabold text-base text-emerald-950" id="ob-done-title">Shop Provisioned & Live!</h4>
+            <p class="text-xs text-emerald-800">Both the Customer QR Web Portal and Shop Owner POS Command Center are active.</p>
+          </div>
+
+          <div id="ob-generated-credentials" class="space-y-2.5 text-xs"></div>
+        </div>
+
+      </div>
+
+      <!-- Wizard Footer Buttons -->
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <button onclick="prevWizardStep()" id="btn-wiz-prev" class="hidden px-4 py-2 rounded-xl bg-white border border-slate-300 text-xs font-extrabold text-slate-700">
+          ← Back
+        </button>
+        <div class="ml-auto flex gap-2">
+          <button onclick="nextWizardStep()" id="btn-wiz-next" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-sm">
+            Continue →
+          </button>
+          <button onclick="closeOnboardingWizard()" id="btn-wiz-finish" class="hidden px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
+            Done & View in Fleet
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL B: REMOTE SHOP IMPERSONATION CONSOLE (INSPECT OWNER POS OR CUSTOMER QR)
+       ========================================================================= -->
+  <div id="remote-console-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-5">
+    <div class="bg-white rounded-3xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-300 flex flex-col max-h-[92vh]">
+      <!-- Remote Console Top Bar -->
+      <div class="bg-slate-900 text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[10px] font-extrabold">REMOTE SESSION</span>
+          <div>
+            <h3 id="rc-shop-title" class="font-extrabold text-sm">#0Mini Indiranagar Flagship</h3>
+            <p id="rc-shop-meta" class="text-[11px] text-slate-400 font-mono">ID: #0M-101 • API: cb_shop_8819a • Razorpay Connected</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div class="inline-flex bg-slate-800 p-1 rounded-xl">
+            <button onclick="switchRemoteConsoleView('owner')" id="rc-tab-owner"
+              class="px-3 py-1 rounded-lg text-xs font-extrabold bg-indigo-600 text-white">
+              🖥️ Owner POS View
+            </button>
+            <button onclick="switchRemoteConsoleView('customer')" id="rc-tab-customer"
+              class="px-3 py-1 rounded-lg text-xs font-extrabold text-slate-300">
+              📱 Customer QR Menu
+            </button>
+          </div>
+          <button onclick="closeRemoteConsole()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-xs">✕</button>
+        </div>
+      </div>
+
+      <!-- Remote Console Body -->
+      <div id="rc-body" class="p-5 overflow-y-auto bg-slate-100 flex-1 space-y-4"></div>
     </div>
   </div>
 
   <script>
-    function verifyMasterKey() {
-      const k = document.getElementById('apiKeyInput').value.trim();
-      if (k.startsWith('velzo_live_master_') || k.startsWith('cb_live_master_')) {
-        document.getElementById('apiGate').classList.add('hidden');
-        sessionStorage.setItem('velzo_hq_unlocked', '1');
-      } else {
-        document.getElementById('apiErr').classList.remove('hidden');
+    // =========================================================================
+    // 1. MASTER AUTHENTICATION & STATE
+    // =========================================================================
+    const VALID_MASTER_PREFIX = 'cb_live_master_';
+    let currentMasterKey = '';
+    let fleetPage = 1;
+    const FLEET_PAGE_SIZE = 14;
+    let networkPeriod = 'daily';
+    let wizardStep = 1;
+    let wizardMenuItems = [];
+    let activeRemoteShopId = null;
+    let remoteConsoleMode = 'owner';
+
+    // Simulated 124 Outlets Across 5 Indian Cities
+    let shopsFleet = [];
+
+    // Active Remote Support Incidents
+    let activeIncidents = [
+      {
+        id: 'INC-904',
+        shopId: '#0M-104',
+        shopName: 'Chai Galli Koramangala',
+        city: 'Bengaluru',
+        severity: 'high',
+        title: 'Razorpay Webhook Retry Delayed (2 Paid Orders Pending KDS Sync)',
+        detail: 'Gateway signature verified, awaiting POS queue acknowledgement for TKW-PM 1218@09.',
+        actionLabel: 'Replay Webhook & Sync Queue'
+      },
+      {
+        id: 'INC-905',
+        shopId: '#0M-112',
+        shopName: '#0Mini T-Nagar Express',
+        city: 'Chennai',
+        severity: 'critical',
+        title: 'Counter Tablet Heartbeat Offline (6 mins)',
+        detail: 'Shop Wi-Fi dropped; 3 QR orders safely buffered in CreativeBerg PWA cloud queue.',
+        actionLabel: 'Ping Terminal & Flush Buffered Orders'
+      },
+      {
+        id: 'INC-906',
+        shopId: '#0M-119',
+        shopName: 'Irani Chai & Bun Banjara Hills',
+        city: 'Hyderabad',
+        severity: 'medium',
+        title: 'Critical Raw Material Alert: Assam Tea Dust Below 2 kg',
+        detail: 'Shop owner has not acknowledged low-stock reminder for 18 hours.',
+        actionLabel: 'Trigger Supplier WhatsApp PO'
+      },
+      {
+        id: 'INC-907',
+        shopId: '#0M-127',
+        shopName: 'Filter Kaapi Hub Viman Nagar',
+        city: 'Pune',
+        severity: 'medium',
+        title: 'Owner Counter PIN Lockout (3 Failed Attempts)',
+        detail: 'Staff requested remote PIN reset to default temporary code.',
+        actionLabel: 'Reset Owner PIN & Send SMS'
       }
+    ];
+
+    function generate124Outlets() {
+      const prefixes = ['#0Mini', 'Chai & Tiffin', 'Filter Kaapi', 'Irani Chai', 'Kadak Kettle', 'Tiffin Room', 'Chai Darbar', 'Malgudi Coffee'];
+      const localities = {
+        Bengaluru: ['Indiranagar', 'Koramangala', 'HSR Layout', 'Jayanagar', 'Whitefield', 'Malleshwaram', 'JP Nagar', 'Bellandur', 'Electronic City', 'MG Road'],
+        Chennai: ['T-Nagar', 'Adyar', 'Anna Nagar', 'Velachery', 'OMR Thoraipakkam', 'Mylapore', 'Besant Nagar', 'Nungambakkam'],
+        Hyderabad: ['Banjara Hills', 'Jubilee Hills', 'Gachibowli', 'Madhapur', 'Kukatpally', 'Kondapur', 'Secunderabad'],
+        Mumbai: ['Bandra West', 'Andheri Lokhandwala', 'Powai', 'Lower Parel', 'Dadar', 'Chembur', 'Malad'],
+        Pune: ['Koregaon Park', 'Viman Nagar', 'Kothrud', 'Hinjewadi', 'Baner', 'FC Road']
+      };
+      const owners = ['Karthik R.', 'Priya Nair', 'Suresh Babu', 'Mohammed Irfan', 'Ananya Deshmukh', 'Venkatesh Iyer', 'Rohan Kulkarni', 'Deepa Menon'];
+      const plans = [
+        { name: 'Starter', fee: 499 },
+        { name: 'Growth', fee: 999 },
+        { name: 'Enterprise', fee: 1999 }
+      ];
+      const cities = Object.keys(localities);
+
+      const list = [];
+      for (let i = 1; i <= 124; i++) {
+        const city = cities[i % cities.length];
+        const locList = localities[city];
+        const loc = locList[i % locList.length];
+        const brand = i <= 6 ? '#0Mini' : prefixes[i % prefixes.length];
+        const shopName = i === 1 ? '#0Mini Indiranagar Flagship' : `${brand} ${loc}`;
+        const planObj = plans[i % plans.length];
+
+        let health = 'Online';
+        if (i === 4 || i === 19 || i === 47) health = 'Degraded';
+        if (i === 12 || i === 68) health = 'Offline';
+
+        const todayGmv = health === 'Offline' ? 1450 : 3800 + ((i * 739) % 14500);
+        const queueCount = health === 'Offline' ? 0 : (i % 7);
+
+        list.push({
+          id: `#0M-${100 + i}`,
+          slug: shopName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          name: shopName,
+          city,
+          owner: owners[i % owners.length],
+          phone: `+91 98${String(10000000 + i * 34913).slice(0, 8)}`,
+          health,
+          pingMs: health === 'Online' ? 24 + (i % 45) : health === 'Degraded' ? 310 : 0,
+          plan: planObj.name,
+          planFee: planObj.fee,
+          billingStatus: i % 19 === 0 ? 'Overdue' : i % 11 === 0 ? 'Due Soon' : 'Paid',
+          apiKey: `cb_shop_${(100000 + i * 7919).toString(16)}`,
+          razorpayMid: `MId_Rzp${4000 + i}`,
+          todayGmv,
+          queueCount,
+          menu: [
+            { name: 'Masala Chai', price: 25, packFee: 5 },
+            { name: 'Filter Coffee', price: 35, packFee: 5 },
+            { name: 'Crispy Samosa (2 pcs)', price: 40, packFee: 8 },
+            { name: 'Irani Bun Maska', price: 45, packFee: 8 }
+          ]
+        });
+      }
+      return list;
     }
 
-    function openOnboardModal() { document.getElementById('onboardModal').classList.remove('hidden'); }
-    function closeOnboardModal() { document.getElementById('onboardModal').classList.add('hidden'); }
+    // =========================================================================
+    // 2. API KEY GATE HANDLERS
+    // =========================================================================
+    function fillDemoApiKey() {
+      document.getElementById('master-api-input').value = 'cb_live_master_99x7';
+      document.getElementById('api-error-msg').classList.add('hidden');
+    }
 
-    function createNewShop() {
-      const name = document.getElementById('newShopName').value.trim() || '#0Mini New Outlet';
-      const branch = document.getElementById('newShopBranch').value.trim() || 'Bengaluru';
-      const ownerName = document.getElementById('newOwnerName').value.trim() || 'Partner';
-      const pin = document.getElementById('newShopPin').value.trim() || '1234';
-      const razorpayKey = document.getElementById('newRzpKey').value.trim() || 'rzp_live_demo';
-      const plan = document.getElementById('newShopPlan').value;
-      const rawMenu = document.getElementById('newMenuText').value.split(',');
+    function toggleApiInputVisibility() {
+      const inp = document.getElementById('master-api-input');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
 
-      const menu = rawMenu.map((entry, idx) => {
-        const parts = entry.split('-').map(s => s.trim());
-        const itemName = parts[0] || `Item ${idx + 1}`;
-        const price = parseInt(parts[1], 10) || 25;
-        const packFee = parseInt(parts[2], 10) || 5;
-        const isBev = /chai|tea|coffee|kaapi|milk|juice/i.test(itemName);
-        return {
-          id: 'custom_' + idx + '_' + Date.now(),
-          name: itemName,
-          category: isBev ? 'Beverages' : 'Snacks',
-          price,
-          packFee,
-          veg: true,
-          tag: idx === 0 ? 'Popular' : ''
-        };
+    function unlockMasterDashboard() {
+      const val = (document.getElementById('master-api-input').value || '').trim();
+      if (!val.startsWith(VALID_MASTER_PREFIX) || val.length < 18) {
+        document.getElementById('api-error-msg').classList.remove('hidden');
+        return;
+      }
+      currentMasterKey = val;
+      document.getElementById('sidebar-masked-key').textContent = `${val.slice(0, 10)}••••${val.slice(-4)}`;
+      document.getElementById('api-gate-screen').classList.add('hidden');
+      document.getElementById('master-shell').classList.remove('hidden');
+
+      refreshAllHqViews();
+      showHqToast('🔓 Authenticated with Master Root Key • 124 Outlets Synced', 'success');
+    }
+
+    function lockMasterDashboard() {
+      document.getElementById('master-shell').classList.add('hidden');
+      document.getElementById('api-gate-screen').classList.remove('hidden');
+      document.getElementById('master-api-input').value = '';
+    }
+
+    // =========================================================================
+    // 3. TAB NAVIGATION & EXECUTIVE KPIS
+    // =========================================================================
+    const HQ_TAB_INFO = {
+      fleet: { title: '100+ Outlet Fleet & Remote Operations', sub: 'Monitor every shop in real time, open any Owner POS or Customer QR portal, and provision new outlets' },
+      issues: { title: 'Remote Diagnostics & Issue Resolver', sub: 'Heal payment webhooks, flush offline queues, and dispatch supplier alerts remotely' },
+      analytics: { title: 'Network Charts & Beverage Demand', sub: 'Aggregated GMV, SaaS MRR, and top-selling beverages across 124 outlets' },
+      accounts: { title: 'SaaS Accounts, Razorpay MIDs & Tenant API Keys', sub: 'Manage recurring outlet subscriptions, rotate API keys, and download master statements' },
+      benchmark: { title: 'Petpooja Competitor Benchmark & Scale Playbook', sub: 'Strategic architecture roadmap to keep 100+ cafes running seamlessly' }
+    };
+
+    function switchHqTab(tab) {
+      ['fleet', 'issues', 'analytics', 'accounts', 'benchmark'].forEach(t => {
+        document.getElementById(`hq-tab-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`nav-hq-${t}`);
+        btn.className = t === tab
+          ? 'hq-nav flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition bg-indigo-600 text-white shadow-sm'
+          : 'hq-nav flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold whitespace-nowrap transition text-slate-300 hover:bg-slate-800/80 hover:text-white';
       });
 
-      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Math.floor(10 + Math.random() * 89);
-      const state = getAppState();
-      state.shops[slug] = {
-        id: slug,
-        name,
-        branch,
-        ownerName,
-        pin,
-        razorpayKey,
-        plan,
-        status: 'ONLINE',
-        menu,
-        inventory: [
-          { id: 'inv1', name: 'Tea Powder / Coffee Blend', stock: 5, unit: 'kg', min: 2 },
-          { id: 'inv2', name: 'Takeaway Containers', stock: 250, unit: 'pcs', min: 100 }
-        ]
-      };
-      state.seqCounter[slug] = 1;
-      saveAppState(state, true);
-      closeOnboardModal();
-      renderHQ();
+      document.getElementById(`hq-tab-${tab}`).classList.remove('hidden');
+      document.getElementById('hq-header-title').textContent = HQ_TAB_INFO[tab].title;
+      document.getElementById('hq-header-sub').textContent = HQ_TAB_INFO[tab].sub;
+
+      if (tab === 'issues') renderIncidentsTab();
+      if (tab === 'analytics') renderNetworkAnalytics();
+      if (tab === 'accounts') renderAccountsTab();
     }
 
-    function resolveIssue(id) {
-      const state = getAppState();
-      const iss = state.issues.find(i => i.id === id);
-      if (iss) {
-        iss.resolved = true;
-        saveAppState(state, true);
-        renderHQ();
+    function updateExecutiveKpis() {
+      const totalGmv = shopsFleet.reduce((s, o) => s + o.todayGmv, 0);
+      const onlineCount = shopsFleet.filter(o => o.health === 'Online').length;
+      const issueOutlets = shopsFleet.length - onlineCount;
+      const totalQueue = shopsFleet.reduce((s, o) => s + o.queueCount, 0);
+      const totalMrr = shopsFleet.reduce((s, o) => s + o.planFee, 0);
+
+      document.getElementById('kpi-net-gmv').textContent = `₹${totalGmv.toLocaleString('en-IN')}`;
+      document.getElementById('kpi-net-outlets').textContent = `${onlineCount} / ${shopsFleet.length}`;
+      document.getElementById('kpi-net-degraded').textContent = `${issueOutlets} warning / offline`;
+      document.getElementById('kpi-net-queue').textContent = totalQueue;
+      document.getElementById('kpi-net-mrr').textContent = `₹${totalMrr.toLocaleString('en-IN')}`;
+      document.getElementById('kpi-net-alerts').textContent = activeIncidents.length;
+
+      document.getElementById('nav-badge-fleet').textContent = shopsFleet.length;
+      document.getElementById('nav-badge-issues').textContent = activeIncidents.length;
+    }
+
+    // =========================================================================
+    // 4. FLEET TABLE RENDERING & PAGINATION
+    // =========================================================================
+    function getFilteredFleet() {
+      const q = (document.getElementById('fleet-search').value || '').toLowerCase();
+      const city = document.getElementById('fleet-city-filter').value;
+      const status = document.getElementById('fleet-status-filter').value;
+      const plan = document.getElementById('fleet-plan-filter').value;
+
+      return shopsFleet.filter(s => {
+        if (city !== 'all' && s.city !== city) return false;
+        if (status !== 'all' && s.health !== status) return false;
+        if (plan !== 'all' && s.plan !== plan) return false;
+        if (q && !s.name.toLowerCase().includes(q) && !s.id.toLowerCase().includes(q) && !s.owner.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function resetAndRenderFleet() {
+      fleetPage = 1;
+      renderFleetTable();
+    }
+
+    function changeFleetPage(delta) {
+      fleetPage += delta;
+      renderFleetTable();
+    }
+
+    function renderFleetTable() {
+      const list = getFilteredFleet();
+      const totalPages = Math.max(1, Math.ceil(list.length / FLEET_PAGE_SIZE));
+      if (fleetPage > totalPages) fleetPage = totalPages;
+      if (fleetPage < 1) fleetPage = 1;
+
+      const startIdx = (fleetPage - 1) * FLEET_PAGE_SIZE;
+      const slice = list.slice(startIdx, startIdx + FLEET_PAGE_SIZE);
+
+      document.getElementById('fleet-page-info').textContent = list.length
+        ? `Showing ${startIdx + 1}–${Math.min(startIdx + FLEET_PAGE_SIZE, list.length)} of ${list.length} outlets`
+        : 'No matching outlets found';
+      document.getElementById('btn-fleet-prev').disabled = fleetPage <= 1;
+      document.getElementById('btn-fleet-next').disabled = fleetPage >= totalPages;
+
+      document.getElementById('fleet-tbody').innerHTML = slice.map(shop => {
+        const healthBadge = shop.health === 'Online'
+          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">● Online (${shop.pingMs}ms)</span>`
+          : shop.health === 'Degraded'
+            ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 font-bold text-[10px]">▲ Webhook Retry</span>`
+            : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[10px]">✕ Offline</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50/90 transition">
+            <td class="py-3 px-4">
+              <div class="flex items-center gap-2">
+                <span class="font-mono font-extrabold text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">${shop.id}</span>
+                <span class="font-extrabold text-slate-900">${shop.name}</span>
+              </div>
+              <div class="text-[10px] font-mono text-slate-400 mt-0.5">0mini.app/s/${shop.slug}</div>
+            </td>
+            <td class="py-3 px-4">
+              <div class="font-bold text-slate-800">${shop.city}</div>
+              <div class="text-[11px] text-slate-500">${shop.owner}</div>
+            </td>
+            <td class="py-3 px-4">${healthBadge}</td>
+            <td class="py-3 px-4">
+              <div class="font-mono text-[11px] text-slate-700">${shop.razorpayMid}</div>
+              <span class="text-[10px] font-bold text-indigo-700">${shop.plan} (₹${shop.planFee}/mo)</span>
+            </td>
+            <td class="py-3 px-4 text-right font-mono font-extrabold text-slate-900 tabular-nums">
+              ₹${shop.todayGmv.toLocaleString('en-IN')}
+            </td>
+            <td class="py-3 px-4 text-center">
+              <span class="inline-block px-2.5 py-0.5 rounded-full font-mono font-extrabold text-[11px] ${shop.queueCount > 0 ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-500'}">
+                ${shop.queueCount} active
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+              <button onclick="openRemoteConsole('${shop.id}', 'owner')"
+                class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold transition">
+                🖥️ Owner POS
+              </button>
+              <button onclick="openRemoteConsole('${shop.id}', 'customer')"
+                class="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-extrabold transition">
+                📱 Customer QR
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function simulateLiveNetworkSpike() {
+      shopsFleet.forEach((s, idx) => {
+        if (s.health === 'Online' && idx % 3 === 0) {
+          s.todayGmv += 180 + (idx % 5) * 65;
+          s.queueCount = Math.min(9, s.queueCount + 1);
+        }
+      });
+      refreshAllHqViews();
+      showHqToast('⚡ Peak Tea-Time Rush Simulated: Live GMV & kitchen queues updated across 40+ outlets!', 'info');
+    }
+
+    // =========================================================================
+    // 5. REMOTE SHOP IMPERSONATION CONSOLE
+    // =========================================================================
+    function openRemoteConsole(shopId, mode = 'owner') {
+      activeRemoteShopId = shopId;
+      remoteConsoleMode = mode;
+      renderRemoteConsole();
+      document.getElementById('remote-console-modal').classList.remove('hidden');
+    }
+
+    function closeRemoteConsole() {
+      document.getElementById('remote-console-modal').classList.add('hidden');
+    }
+
+    function switchRemoteConsoleView(mode) {
+      remoteConsoleMode = mode;
+      renderRemoteConsole();
+    }
+
+    function renderRemoteConsole() {
+      const shop = shopsFleet.find(s => s.id === activeRemoteShopId);
+      if (!shop) return;
+
+      document.getElementById('rc-shop-title').textContent = `${shop.name} (${shop.city})`;
+      document.getElementById('rc-shop-meta').textContent = `ID: ${shop.id} • Key: ${shop.apiKey} • Razorpay: ${shop.razorpayMid}`;
+
+      document.getElementById('rc-tab-owner').className = remoteConsoleMode === 'owner'
+        ? 'px-3 py-1 rounded-lg text-xs font-extrabold bg-indigo-600 text-white'
+        : 'px-3 py-1 rounded-lg text-xs font-extrabold text-slate-300';
+      document.getElementById('rc-tab-customer').className = remoteConsoleMode === 'customer'
+        ? 'px-3 py-1 rounded-lg text-xs font-extrabold bg-indigo-600 text-white'
+        : 'px-3 py-1 rounded-lg text-xs font-extrabold text-slate-300';
+
+      const body = document.getElementById('rc-body');
+      if (remoteConsoleMode === 'owner') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200">
+              <div class="text-[11px] font-bold text-slate-500">Shop Today GMV</div>
+              <div class="font-mono font-extrabold text-xl text-slate-900 mt-1">₹${shop.todayGmv.toLocaleString('en-IN')}</div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200">
+              <div class="text-[11px] font-bold text-slate-500">Live FIFO Queue</div>
+              <div class="font-mono font-extrabold text-xl text-amber-600 mt-1">${shop.queueCount} Orders</div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200">
+              <div class="text-[11px] font-bold text-slate-500">Terminal Status</div>
+              <div class="font-mono font-extrabold text-base text-emerald-700 mt-1">${shop.health} (${shop.pingMs}ms)</div>
+            </div>
+          </div>
+
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="font-extrabold text-xs uppercase tracking-wider text-slate-600">Remote Admin Actions for ${shop.name}</h4>
+              <span class="text-[11px] font-mono text-slate-400">Owner: ${shop.owner} (${shop.phone})</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="remoteActionPing('${shop.id}')" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">
+                🔄 Force Sync KDS & Reset FIFO Counter
+              </button>
+              <button onclick="showHqToast('🔑 Temporary Counter PIN (1234) sent via SMS to ${shop.phone}', 'success')"
+                class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
+                🔑 Reset Owner POS PIN
+              </button>
+              <button onclick="showHqToast('💳 Razorpay Webhook Verified for ${shop.razorpayMid}', 'success')"
+                class="px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-extrabold">
+                💳 Test Razorpay Webhook
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="max-w-md mx-auto bg-amber-50/70 border-2 border-amber-300 rounded-3xl overflow-hidden shadow-md">
+            <div class="bg-slate-900 text-white p-4 flex items-center justify-between">
+              <div>
+                <div class="font-extrabold text-sm">${shop.name}</div>
+                <div class="text-[11px] text-amber-300 font-mono">0mini.app/s/${shop.slug}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">● QR LIVE</span>
+            </div>
+            <div class="p-4 space-y-2.5">
+              <div class="text-[11px] font-extrabold uppercase text-slate-500">Customer Ordering Menu Preview</div>
+              ${shop.menu.map(item => `
+                <div class="bg-white p-3 rounded-xl border border-amber-200 flex items-center justify-between text-xs">
+                  <div>
+                    <div class="font-extrabold text-slate-900">${item.name}</div>
+                    <div class="text-[11px] text-slate-500 font-mono">Dine-In: ₹${item.price} • Takeaway Box: +₹${item.packFee}</div>
+                  </div>
+                  <span class="px-3 py-1 rounded-lg bg-amber-100 text-amber-950 font-extrabold">+ ADD</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
       }
     }
 
-    function renderHQ() {
-      const state = getAppState();
-      const shops = Object.values(state.shops);
-      document.getElementById('hqOutletCount').textContent = 122 + shops.length;
+    function remoteActionPing(shopId) {
+      const shop = shopsFleet.find(s => s.id === shopId);
+      if (!shop) return;
+      shop.health = 'Online';
+      shop.pingMs = 28;
+      renderRemoteConsole();
+      refreshAllHqViews();
+      showHqToast(`✅ Remote Sync Complete: ${shop.name} is Online (28ms)`, 'success');
+    }
 
-      document.getElementById('shopsTableBody').innerHTML = shops.map(s => `
-        <tr class="hover:bg-zinc-800/40">
-          <td class="p-3">
-            <div class="font-extrabold text-white">${s.name}</div>
-            <div class="text-zinc-400 text-[11px]">${s.branch}</div>
-          </td>
-          <td class="p-3">${s.ownerName} <span class="text-zinc-500 font-mono">(PIN: ${s.pin})</span></td>
-          <td class="p-3 font-mono text-[11px] text-sky-300">${s.razorpayKey}</td>
-          <td class="p-3"><span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">${s.plan}</span></td>
-          <td class="p-3">
-            <div class="flex flex-wrap gap-2">
-              <a href="owner.html?shop=${encodeURIComponent(s.id)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-amber-500 text-zinc-950 font-extrabold text-[11px]">
-                🖥️ Velzo POS ↗
-              </a>
-              <a href="index.html?shop=${encodeURIComponent(s.id)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-[11px]">
-                📱 Customer QR ↗
-              </a>
-            </div>
-          </td>
-        </tr>
-      `).join('');
-
-      const openIssues = state.issues.filter(i => !i.resolved);
-      document.getElementById('hqIssueCount').textContent = openIssues.length;
-      document.getElementById('issuesContainer').innerHTML = openIssues.map(i => `
-        <div class="p-3 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-between gap-3">
-          <div>
-            <div class="text-[11px] font-bold text-rose-400">${i.shopName} • ${i.time}</div>
-            <div class="text-xs font-semibold text-white mt-0.5">${i.title}</div>
+    // =========================================================================
+    // 6. REMOTE ISSUE RESOLVER TAB
+    // =========================================================================
+    function renderIncidentsTab() {
+      const container = document.getElementById('incidents-list');
+      if (activeIncidents.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full bg-white p-10 rounded-3xl border border-slate-200 text-center space-y-2">
+            <div class="text-3xl">✅</div>
+            <div class="font-extrabold text-base text-slate-900">All 124 Outlets Healthy — Zero Open Incidents!</div>
+            <p class="text-xs text-slate-500">All Razorpay webhooks, KDS queues, and counter terminals are responding normally.</p>
           </div>
-          <button onclick="resolveIssue('${i.id}')" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
-            Remote Fix
-          </button>
-        </div>
-      `).join('') || '<p class="text-xs text-emerald-400">All Velzo outlets healthy. Zero open incidents.</p>';
+        `;
+        return;
+      }
+
+      container.innerHTML = activeIncidents.map(inc => {
+        const badge = inc.severity === 'critical'
+          ? 'bg-rose-100 text-rose-800 border-rose-200'
+          : inc.severity === 'high'
+            ? 'bg-amber-100 text-amber-900 border-amber-300'
+            : 'bg-indigo-100 text-indigo-800 border-indigo-200';
+
+        return `
+          <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-2xs flex flex-col justify-between space-y-4">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono font-extrabold text-xs text-slate-500">${inc.id} • ${inc.shopId} (${inc.city})</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${badge}">${inc.severity}</span>
+              </div>
+              <h4 class="font-extrabold text-sm text-slate-900">${inc.shopName}: ${inc.title}</h4>
+              <p class="text-xs text-slate-600 leading-relaxed">${inc.detail}</p>
+            </div>
+
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+              <button onclick="resolveSingleIncident('${inc.id}')"
+                class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold transition">
+                🛠️ ${inc.actionLabel}
+              </button>
+              <button onclick="openRemoteConsole('${inc.shopId}', 'owner')"
+                class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold transition">
+                Inspect POS
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
-    if (sessionStorage.getItem('velzo_hq_unlocked') === '1') {
-      document.getElementById('apiGate').classList.add('hidden');
+    function resolveSingleIncident(incId) {
+      const idx = activeIncidents.findIndex(i => i.id === incId);
+      if (idx === -1) return;
+      const inc = activeIncidents[idx];
+      const shop = shopsFleet.find(s => s.id === inc.shopId);
+      if (shop) {
+        shop.health = 'Online';
+        shop.pingMs = 31;
+      }
+      activeIncidents.splice(idx, 1);
+      renderIncidentsTab();
+      refreshAllHqViews();
+      showHqToast(`✅ Resolved ${inc.id} for ${inc.shopName} remotely!`, 'success');
     }
-    if (velzoChannel) velzoChannel.onmessage = () => renderHQ();
-    renderHQ();
+
+    function resolveAllIncidents() {
+      activeIncidents.forEach(inc => {
+        const shop = shopsFleet.find(s => s.id === inc.shopId);
+        if (shop) {
+          shop.health = 'Online';
+          shop.pingMs = 29;
+        }
+      });
+      activeIncidents = [];
+      renderIncidentsTab();
+      refreshAllHqViews();
+      showHqToast('✅ Auto-Healed all network alerts & restored 100% outlet health!', 'success');
+    }
+
+    // =========================================================================
+    // 7. ONE-CLICK NEW SHOP ONBOARDING WIZARD
+    // =========================================================================
+    function openOnboardingWizard() {
+      wizardStep = 1;
+      document.getElementById('ob-shop-name').value = '';
+      document.getElementById('ob-owner-name').value = '';
+      document.getElementById('ob-phone').value = '';
+      loadWizardMenuTemplate('chai');
+      updateWizardStepUI();
+      document.getElementById('onboarding-modal').classList.remove('hidden');
+    }
+
+    function closeOnboardingWizard() {
+      document.getElementById('onboarding-modal').classList.add('hidden');
+    }
+
+    function loadWizardMenuTemplate(tpl) {
+      if (tpl === 'chai') {
+        wizardMenuItems = [
+          { name: 'Irani Dum Chai', price: 25, packFee: 5 },
+          { name: 'Ginger Cardamom Chai', price: 30, packFee: 5 },
+          { name: 'Crispy Aloo Samosa (2 pcs)', price: 40, packFee: 8 },
+          { name: 'Irani Bun Maska', price: 45, packFee: 8 }
+        ];
+      } else if (tpl === 'darshini') {
+        wizardMenuItems = [
+          { name: 'Kumbakonam Filter Coffee', price: 35, packFee: 5 },
+          { name: 'Idli Vada Sambar Combo', price: 55, packFee: 10 },
+          { name: 'Masala Dosa', price: 75, packFee: 12 },
+          { name: 'Khara Bath / Kesari Bath', price: 45, packFee: 8 }
+        ];
+      } else {
+        wizardMenuItems = [
+          { name: 'Iced Vietnamese Cold Brew', price: 110, packFee: 10 },
+          { name: 'Cappuccino', price: 95, packFee: 8 },
+          { name: 'Paneer Tikka Croissant', price: 120, packFee: 10 },
+          { name: 'Chilli Cheese Garlic Toast', price: 85, packFee: 8 }
+        ];
+      }
+      renderWizardMenuList();
+    }
+
+    function addWizardMenuItem() {
+      const name = document.getElementById('ob-new-item-name').value.trim();
+      const price = Number(document.getElementById('ob-new-item-price').value);
+      const packFee = Number(document.getElementById('ob-new-item-pack').value || 5);
+      if (!name || !price) return;
+      wizardMenuItems.push({ name, price, packFee });
+      document.getElementById('ob-new-item-name').value = '';
+      document.getElementById('ob-new-item-price').value = '';
+      document.getElementById('ob-new-item-pack').value = '';
+      renderWizardMenuList();
+    }
+
+    function removeWizardMenuItem(idx) {
+      wizardMenuItems.splice(idx, 1);
+      renderWizardMenuList();
+    }
+
+    function renderWizardMenuList() {
+      document.getElementById('ob-menu-preview-list').innerHTML = wizardMenuItems.map((it, idx) => `
+        <div class="px-3.5 py-2.5 flex items-center justify-between text-xs bg-white">
+          <div>
+            <span class="font-extrabold text-slate-900">${it.name}</span>
+            <span class="font-mono text-slate-500 ml-2">₹${it.price} (+₹${it.packFee} parcel box)</span>
+          </div>
+          <button type="button" onclick="removeWizardMenuItem(${idx})" class="text-rose-500 hover:text-rose-700 font-bold text-xs">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    function updateWizardStepUI() {
+      [1, 2, 3, 4].forEach(s => {
+        document.getElementById(`wiz-step-${s}`).classList.toggle('hidden', s !== wizardStep);
+        const ind = document.getElementById(`wiz-ind-${s}`);
+        ind.className = s <= wizardStep ? 'text-indigo-600' : 'text-slate-400';
+      });
+
+      document.getElementById('btn-wiz-prev').classList.toggle('hidden', wizardStep === 1 || wizardStep === 4);
+      document.getElementById('btn-wiz-next').classList.toggle('hidden', wizardStep === 4);
+      document.getElementById('btn-wiz-finish').classList.toggle('hidden', wizardStep !== 4);
+      document.getElementById('btn-wiz-next').textContent = wizardStep === 3 ? '🚀 Provision Customer QR & Owner POS' : 'Continue →';
+    }
+
+    function prevWizardStep() {
+      if (wizardStep > 1) {
+        wizardStep--;
+        updateWizardStepUI();
+      }
+    }
+
+    function nextWizardStep() {
+      if (wizardStep === 1) {
+        const sName = document.getElementById('ob-shop-name').value.trim();
+        const oName = document.getElementById('ob-owner-name').value.trim();
+        if (!sName || !oName) {
+          showHqToast('Please enter Shop Name and Owner Name to continue', 'info');
+          return;
+        }
+      }
+      if (wizardStep === 3) {
+        provisionNewOutlet();
+        return;
+      }
+      wizardStep++;
+      updateWizardStepUI();
+    }
+
+    function provisionNewOutlet() {
+      const shopName = document.getElementById('ob-shop-name').value.trim();
+      const city = document.getElementById('ob-city').value;
+      const owner = document.getElementById('ob-owner-name').value.trim();
+      const phone = document.getElementById('ob-phone').value.trim() || '+91 98450 00000';
+      const plan = document.querySelector('input[name="ob-plan"]:checked').value;
+      const planFee = plan === 'Starter' ? 499 : plan === 'Growth' ? 999 : 1999;
+      const rzpMid = document.getElementById('ob-rzp-mid').value.trim() || 'MId_RzpNew';
+
+      const newNum = 100 + shopsFleet.length + 1;
+      const newId = `#0M-${newNum}`;
+      const slug = shopName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const apiKey = `cb_shop_${Date.now().toString(16).slice(-7)}`;
+
+      const createdShop = {
+        id: newId,
+        slug,
+        name: shopName,
+        city,
+        owner,
+        phone,
+        health: 'Online',
+        pingMs: 22,
+        plan,
+        planFee,
+        billingStatus: 'Paid',
+        apiKey,
+        razorpayMid: rzpMid,
+        todayGmv: 0,
+        queueCount: 0,
+        menu: [...wizardMenuItems]
+      };
+
+      shopsFleet.unshift(createdShop);
+      wizardStep = 4;
+      updateWizardStepUI();
+
+      document.getElementById('ob-done-title').textContent = `${shopName} (${newId}) is Live!`;
+      document.getElementById('ob-generated-credentials').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-[10px] font-bold text-slate-400">CUSTOMER QR ORDERING LINK</div>
+          <div class="font-mono font-extrabold text-indigo-700 mt-0.5">https://0mini.app/s/${slug}</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-[10px] font-bold text-slate-400">SHOP OWNER POS PORTAL LINK</div>
+          <div class="font-mono font-extrabold text-slate-900 mt-0.5">https://0mini.app/s/${slug}/owner</div>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="text-[10px] font-bold text-slate-400">TENANT API KEY & RAZORPAY MID</div>
+          <div class="font-mono font-bold text-emerald-700 mt-0.5">${apiKey} • ${rzpMid}</div>
+        </div>
+      `;
+
+      refreshAllHqViews();
+      showHqToast(`🎉 Provisioned ${shopName} (${newId}) with ${wizardMenuItems.length} menu items!`, 'success');
+    }
+
+    // =========================================================================
+    // 8. NETWORK ANALYTICS CHARTS & SAAS ACCOUNTS LEDGER
+    // =========================================================================
+    function setNetworkPeriod(p) {
+      networkPeriod = p;
+      ['daily', 'weekly', 'monthly'].forEach(k => {
+        document.getElementById(`net-per-${k}`).className = k === p
+          ? 'px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-slate-900 text-white'
+          : 'px-3.5 py-1.5 rounded-lg text-xs font-extrabold text-slate-600';
+      });
+      renderNetworkAnalytics();
+    }
+
+    function renderNetworkAnalytics() {
+      const mult = networkPeriod === 'daily' ? 1 : networkPeriod === 'weekly' ? 7 : 30;
+      const labels = networkPeriod === 'daily'
+        ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+        : networkPeriod === 'weekly'
+          ? ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4', 'Wk 5', 'Wk 6']
+          : ['Oct 2026', 'Nov 2026', 'Dec 2026'];
+
+      const baseToday = shopsFleet.reduce((s, o) => s + o.todayGmv, 0);
+      const bars = labels.map((lbl, idx) => {
+        const factor = 0.82 + ((idx * 17) % 35) / 100;
+        const total = Math.round(baseToday * mult * factor);
+        const dine = Math.round(total * 0.64);
+        const take = total - dine;
+        return { lbl, dine, take, total };
+      });
+
+      const maxVal = Math.max(...bars.map(b => b.total), 1000);
+      document.getElementById('network-gmv-chart').innerHTML = `
+        <div class="min-w-[420px] h-56 flex items-end gap-3 pt-6 pb-2 px-2 border-b border-slate-200">
+          ${bars.map(b => {
+            const dH = Math.round((b.dine / maxVal) * 165);
+            const tH = Math.round((b.take / maxVal) * 165);
+            return `
+              <div class="flex-1 flex flex-col items-center">
+                <div class="text-[10px] font-mono font-bold text-slate-600 mb-1">₹${(b.total / 100000).toFixed(1)}L</div>
+                <div class="w-full max-w-[44px] flex flex-col justify-end rounded-t-lg overflow-hidden">
+                  <div class="bg-indigo-600" style="height:${tH}px"></div>
+                  <div class="bg-emerald-600" style="height:${dH}px"></div>
+                </div>
+                <div class="text-[11px] font-bold text-slate-500 mt-2">${b.lbl}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      const bevs = [
+        { name: 'Irani & Masala Chai', cups: 18420 * mult, color: 'bg-amber-500' },
+        { name: 'Kumbakonam Filter Coffee', cups: 12650 * mult, color: 'bg-slate-900' },
+        { name: 'Ginger Cardamom Tea', cups: 9310 * mult, color: 'bg-emerald-600' },
+        { name: 'Cold Coffee & Iced Brews', cups: 5480 * mult, color: 'bg-indigo-600' },
+        { name: 'Badam & Rose Milk', cups: 3890 * mult, color: 'bg-orange-500' }
+      ];
+      const maxCups = bevs[0].cups;
+      const sumCups = bevs.reduce((s, b) => s + b.cups, 0);
+      document.getElementById('net-cups-badge').textContent = `${sumCups.toLocaleString('en-IN')} Cups`;
+
+      document.getElementById('network-bev-bars').innerHTML = bevs.map((b, i) => `
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <span class="font-extrabold text-slate-800">${i + 1}. ${b.name}</span>
+            <span class="font-mono font-bold text-slate-600">${b.cups.toLocaleString('en-IN')} cups</span>
+          </div>
+          <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+            <div class="${b.color} h-full rounded-full" style="width:${Math.round((b.cups / maxCups) * 100)}%"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderAccountsTab() {
+      document.getElementById('accounts-tbody').innerHTML = shopsFleet.slice(0, 40).map(s => {
+        const bStyle = s.billingStatus === 'Paid'
+          ? 'bg-emerald-100 text-emerald-800'
+          : s.billingStatus === 'Due Soon'
+            ? 'bg-amber-100 text-amber-900'
+            : 'bg-rose-100 text-rose-800';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 font-extrabold text-slate-900">${s.id} • ${s.name}</td>
+            <td class="py-3 px-4 font-mono text-[11px] text-indigo-700">${s.apiKey}</td>
+            <td class="py-3 px-4 font-mono text-[11px] text-slate-600">${s.razorpayMid}</td>
+            <td class="py-3 px-4 font-bold">${s.plan} • ₹${s.planFee}/mo</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${bStyle}">${s.billingStatus}</span></td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="rotateTenantApiKey('${s.id}')"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-extrabold">
+                🔄 Rotate Key
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function rotateTenantApiKey(shopId) {
+      const shop = shopsFleet.find(s => s.id === shopId);
+      if (!shop) return;
+      shop.apiKey = `cb_shop_${Math.random().toString(16).slice(2, 9)}`;
+      renderAccountsTab();
+      showHqToast(`🔑 Rotated Tenant API Key for ${shop.name}: ${shop.apiKey}`, 'success');
+    }
+
+    function downloadMasterAccountsCSV() {
+      const headers = ['Outlet ID', 'Shop Name', 'City', 'Owner', 'Phone', 'Plan', 'Monthly SaaS Fee', 'Billing Status', 'Razorpay MID', 'Today GMV'];
+      const rows = shopsFleet.map(s => [
+        `"${s.id}"`, `"${s.name}"`, s.city, `"${s.owner}"`, `"${s.phone}"`, s.plan, s.planFee, s.billingStatus, s.razorpayMid, s.todayGmv
+      ]);
+      const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `CreativeBerg_Tech_0Mini_124_Outlets_Statement.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showHqToast('⬇️ Downloaded Master SaaS Accounts CSV for all 124 outlets', 'success');
+    }
+
+    // =========================================================================
+    // 9. TOASTS & BOOTSTRAP
+    // =========================================================================
+    function showHqToast(msg, variant = 'info') {
+      const stack = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const bg = variant === 'success' ? 'bg-slate-900 text-white border-emerald-400' : 'bg-slate-900 text-white border-indigo-400';
+      el.className = `toast-enter pointer-events-auto p-3.5 rounded-2xl shadow-xl border-l-4 ${bg} text-xs font-bold`;
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    function refreshAllHqViews() {
+      updateExecutiveKpis();
+      renderFleetTable();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      shopsFleet = generate124Outlets();
+    });
   </script>
 </body>
 </html>
